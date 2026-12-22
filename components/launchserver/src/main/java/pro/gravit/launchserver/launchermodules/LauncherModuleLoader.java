@@ -79,9 +79,39 @@ public class LauncherModuleLoader {
                 registerModule(filePath);
             }
         }
+
+        // Launcher modules are also discovered automatically. LaunchServer modules use the
+        // *_module.jar naming convention, so leave those to LaunchServer's module manager.
+        if (Files.isDirectory(server.modulesDir)) {
+            try (var files = Files.list(server.modulesDir)) {
+                for (Path file : files.filter(Files::isRegularFile)
+                        .filter(path -> path.getFileName().toString().endsWith(".jar"))
+                        .filter(path -> !path.getFileName().toString().endsWith("_module.jar"))
+                        .sorted()
+                        .toList()) {
+                    if (hasLauncherModuleManifest(file)) {
+                        registerModule(file);
+                    }
+                }
+            }
+        }
+    }
+
+    private boolean hasLauncherModuleManifest(Path file) {
+        try (JarFile jar = new JarFile(file.toFile())) {
+            return jar.getManifest() != null
+                    && jar.getManifest().getMainAttributes().getValue("Module-Main-Class") != null;
+        } catch (IOException e) {
+            logger.warn("Unable to inspect module candidate {}", file, e);
+            return false;
+        }
     }
 
     public boolean registerModule(Path file) throws IOException {
+        Path normalizedFile = file.toAbsolutePath().normalize();
+        if (launcherModules.stream().anyMatch(module -> module.path.toAbsolutePath().normalize().equals(normalizedFile))) {
+            return true;
+        }
         Attributes attributes;
         try (JarFile f = new JarFile(file.toFile())) {
             attributes = f.getManifest().getMainAttributes();
