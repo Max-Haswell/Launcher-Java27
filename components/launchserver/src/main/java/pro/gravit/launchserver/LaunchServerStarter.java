@@ -41,6 +41,7 @@ import java.security.Security;
 import java.security.cert.CertificateException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.jar.JarFile;
 
 public class LaunchServerStarter {
     public static final boolean allowUnsigned = Boolean.getBoolean("launchserver.allowUnsigned");
@@ -220,6 +221,29 @@ public class LaunchServerStarter {
                 logger.error("Failed to load module {}: {}", filePath, e);
             }
 
+        }
+
+        // Load server modules dropped into the modules directory without requiring a modules.json entry.
+        if (Files.isDirectory(allModulesDir)) {
+            try (var files = Files.list(allModulesDir)) {
+                for (Path file : files.filter(Files::isRegularFile)
+                        .filter(path -> path.getFileName().toString().endsWith("_module.jar"))
+                        .sorted()
+                        .toList()) {
+                    try (JarFile jar = new JarFile(file.toFile())) {
+                        var manifest = jar.getManifest();
+                        String moduleClass = manifest == null ? null : manifest.getMainAttributes().getValue("Module-Main-Class");
+                        if (moduleClass == null || modulesManager.getModules().stream()
+                                .anyMatch(module -> module.getClass().getName().equals(moduleClass))) {
+                            continue;
+                        }
+                        modulesManager.loadModule(file);
+                        logger.info("Auto-loaded LaunchServer module {}", file);
+                    } catch (Throwable ex) {
+                        logger.error("Failed to auto-load LaunchServer module {}", file, ex);
+                    }
+                }
+            }
         }
         return config;
     }
