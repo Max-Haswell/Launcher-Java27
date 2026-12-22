@@ -131,7 +131,7 @@ public class ClientLauncherWrapper {
         }
         args.add(context.mainClass);
         args.addAll(context.clientArgs);
-        logger.debug("Commandline: " + args);
+        logger.debug("Starting wrapped client process");
         context.processBuilder.command(args);
         Process process = context.processBuilder.start();
         if (!waitProcess) {

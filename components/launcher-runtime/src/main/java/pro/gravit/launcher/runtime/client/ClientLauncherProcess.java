@@ -227,8 +227,7 @@ public class ClientLauncherProcess {
                 waitWriteParams.wait(1000);
             }
         }
-        if (true)
-            logger.debug("Commandline: {}", Arrays.toString(processArgs.toArray()));
+        logger.debug("Starting client process");
         ProcessBuilder processBuilder = new ProcessBuilder(processArgs);
         EnvHelper.addEnv(processBuilder);
         if(JVMHelper.OS_TYPE == JVMHelper.OS.LINUX){

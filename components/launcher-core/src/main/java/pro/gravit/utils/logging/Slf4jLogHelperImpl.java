@@ -62,7 +62,7 @@ public class Slf4jLogHelperImpl implements LogHelperAppender {
 
     @Override
     public boolean isDebugEnabled() {
-        return true;
+        return logger.isDebugEnabled();
     }
 
     @Override
@@ -82,7 +82,7 @@ public class Slf4jLogHelperImpl implements LogHelperAppender {
 
     @Override
     public boolean isDevEnabled() {
-        return true;
+        return logger.isTraceEnabled();
     }
 
     @Override

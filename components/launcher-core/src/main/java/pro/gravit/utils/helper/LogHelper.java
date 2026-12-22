@@ -66,15 +66,11 @@ public final class LogHelper {
     }
 
     public static void debug(String message) {
-        if (true) {
-            log(Level.DEBUG, message, false);
-        }
+        log(Level.DEBUG, message, false);
     }
 
     public static void dev(String message) {
-        if (true) {
-            log(Level.DEV, message, false);
-        }
+        log(Level.DEV, message, false);
     }
 
     public static void debug(String format, Object... args) {
@@ -82,9 +78,7 @@ public final class LogHelper {
     }
 
     public static void dev(String format, Object... args) {
-        if (true) {
-            dev(String.format(format, args));
-        }
+        dev(String.format(format, args));
     }
 
     public static void error(Throwable exc) {
@@ -109,7 +103,7 @@ public final class LogHelper {
     }
 
     public static boolean isDebugEnabled() {
-        return true;
+        return impl.isDebugEnabled();
     }
 
     public static void setDebugEnabled(boolean debugEnabled) {
@@ -125,7 +119,7 @@ public final class LogHelper {
     }
 
     public static boolean isDevEnabled() {
-        return true;
+        return impl.isDevEnabled();
     }
 
     public static void setDevEnabled(boolean stacktraceEnabled) {
@@ -133,6 +127,12 @@ public final class LogHelper {
     }
 
     public static void log(Level level, String message, boolean sub) {
+        if (level == Level.DEBUG && !impl.isDebugEnabled()) {
+            return;
+        }
+        if (level == Level.DEV && !impl.isDevEnabled()) {
+            return;
+        }
         impl.log(level, message, sub);
     }
 
