@@ -63,8 +63,8 @@ jobs:
 #       Список настроек тута: https://github.com/softprops/action-gh-release#-customizing
 #       Можно сделать пуш описания релиза из файла
         with:
-          name: GravitLauncher ${{ env.LAUNCHER_VERSION }}
+          name: GravitLauncher - v1
           draft: false
           prerelease: false
           files: |
-            artifacts/*
+            artifacts/LaunchServerBuild.zip
