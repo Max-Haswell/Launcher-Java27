@@ -14,6 +14,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+          fetch-depth: 0
 
       - name: Cache Gradle
         uses: actions/cache@v4
@@ -45,18 +46,16 @@ jobs:
           )
           versions = []
           for tag in output.splitlines():
-              match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", tag)
+              match = re.fullmatch(r"v(\d+)", tag)
               if match:
-                  versions.append(tuple(map(int, match.groups())))
+                  versions.append(int(match.group(1)))
 
-          major, minor, patch = max(versions, default=(1, 0, 0))
-          if not versions:
-              major, minor, patch = 1, 0, 1
-          else:
-              patch += 1
-          version = f"{major}.{minor}.{patch}"
+          previous_version = max(versions, default=0)
+          version = previous_version + 1
           print(f"RELEASE_VERSION={version}")
           print(f"RELEASE_TAG=v{version}")
+          if previous_version:
+              print(f"PREVIOUS_TAG=v{previous_version}")
           PY
 
       - name: Grant execute permission for gradlew
@@ -74,6 +73,33 @@ jobs:
           cp components/launcher-runtime/build/libs/*-all.jar artifacts/Launcher.jar
           (cd artifacts && sha256sum *.zip *.jar > SHA256SUMS.txt)
 
+      - name: Prepare release notes
+        if: startsWith(github.ref, 'refs/heads/') && (github.ref == 'refs/heads/arena/aa75fc61-launcher-java27' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+          PREVIOUS_TAG: ${{ env.PREVIOUS_TAG }}
+          RELEASE_TAG: ${{ env.RELEASE_TAG }}
+        run: |
+          checksum=$(sha256sum artifacts/LaunchServerBuild.zip | awk '{print $1}')
+          {
+            echo "## What's Changed"
+            if [ -n "$PREVIOUS_TAG" ]; then
+              git log --no-merges --pretty=format:'- %s%n' "$PREVIOUS_TAG..$GITHUB_SHA"
+            else
+              git log -n 20 --no-merges --pretty=format:'- %s%n' "$GITHUB_SHA"
+            fi
+            echo
+            echo
+            if [ -n "$PREVIOUS_TAG" ]; then
+              echo "**Full Changelog**: [${PREVIOUS_TAG}...${RELEASE_TAG}](https://github.com/${GITHUB_REPOSITORY}/compare/${PREVIOUS_TAG}...${RELEASE_TAG})"
+            fi
+            echo
+            echo "### Assets"
+            printf '%s\n' '- `LaunchServerBuild.zip`'
+            printf '  - SHA-256: `%s`\n' "$checksum"
+          } > artifacts/RELEASE_NOTES.md
+
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -90,6 +116,7 @@ jobs:
           tag_name: ${{ env.RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
           name: GravitLauncher - v${{ env.RELEASE_VERSION }}
+          body_path: artifacts/RELEASE_NOTES.md
           draft: false
           prerelease: false
           files: |
