@@ -95,6 +95,8 @@ application {
         "java.net.http",
         "--add-modules",
         "java.xml",
+        "--add-modules",
+        "javafx.base,javafx.graphics,javafx.fxml,javafx.controls,javafx.swing,javafx.media,javafx.web,jdk.jsobject",
         "--add-opens",
         "java.base/java.lang.invoke=launchserver",
         "--enable-native-access",
