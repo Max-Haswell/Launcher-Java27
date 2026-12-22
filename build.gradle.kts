@@ -5,8 +5,25 @@ plugins {
 }
 
 group = "com.gravitlauncher.launcher"
-version = "5.7.14"
+version = "1.0.0"
 
+// Keep every Java project, including the nested LauncherModules subprojects,
+// on the same bytecode/API baseline. The projects-evaluated hook intentionally
+// overrides legacy per-module Java 21 settings in the upstream module scripts.
+gradle.projectsEvaluated {
+    allprojects {
+        plugins.withId("java") {
+            extensions.configure<JavaPluginExtension> {
+                sourceCompatibility = JavaVersion.toVersion(27)
+                targetCompatibility = JavaVersion.toVersion(27)
+                toolchain.languageVersion.set(JavaLanguageVersion.of(27))
+            }
+            tasks.withType<JavaCompile>().configureEach {
+                options.release.set(27)
+            }
+        }
+    }
+}
 
 val myVersion = version
 subprojects {

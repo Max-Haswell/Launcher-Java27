@@ -1,7 +1,7 @@
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
+    sourceCompatibility = JavaVersion.toVersion(27)
+    targetCompatibility = JavaVersion.toVersion(27)
 }
 
 repositories {

@@ -52,8 +52,8 @@ public class ClientProfileBuilder {
         this.servers = new ArrayList<>();
         this.flags = new ArrayList<>();
         this.settings = new ClientProfile.ProfileDefaultSettings();
-        this.recommendJavaVersion = 21;
-        this.minJavaVersion = 17;
+        this.recommendJavaVersion = 27;
+        this.minJavaVersion = 27;
         this.maxJavaVersion = 999;
         this.classLoaderConfig = ClientProfile.ClassLoaderConfig.LAUNCHER;
     }

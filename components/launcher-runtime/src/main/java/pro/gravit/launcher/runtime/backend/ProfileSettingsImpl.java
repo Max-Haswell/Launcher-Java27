@@ -168,12 +168,14 @@ public class ProfileSettingsImpl implements LauncherBackendAPI.ClientProfileSett
 
     @Override
     public boolean isRecommended(LauncherBackendAPI.Java java) {
-        return java.getMajorVersion() == profile.getRecommendJavaVersion();
+        return java.getMajorVersion() == profile.getRecommendJavaVersion() && isCompatible(java);
     }
 
     @Override
     public boolean isCompatible(LauncherBackendAPI.Java java) {
-        return java.getMajorVersion() >= profile.getMinJavaVersion() && java.getMajorVersion() <= profile.getMaxJavaVersion();
+        // ClientLauncherEntryPoint and the launcher runtime are compiled for Java 27.
+        return java.getMajorVersion() >= Math.max(27, profile.getMinJavaVersion())
+                && java.getMajorVersion() <= profile.getMaxJavaVersion();
     }
 
     @Override

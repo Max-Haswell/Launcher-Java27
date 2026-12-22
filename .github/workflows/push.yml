@@ -16,10 +16,10 @@ jobs:
           path: ~/.gradle/caches
           key: gravit-${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle.kts') }}-launcher
 
-      - name: Set up JDK 21
+      - name: Set up JDK 27
         uses: actions/setup-java@v4
         with:
-          java-version: 21
+          java-version: 27
           distribution: temurin
 
       - name: Grant execute permission for gradlew
@@ -37,6 +37,8 @@ jobs:
           cp components/launchserver/build/distributions/launchserver*.zip artifacts/LaunchServerBuild.zip
           cp components/serverwrapper/build/libs/serverwrapper*-all.jar artifacts/ServerWrapper.jar
           cp components/serverwrapper/build/libs/serverwrapper*-inline.jar artifacts/ServerWrapperInline.jar
+          cp components/launcher-runtime/build/libs/*-all.jar artifacts/Launcher.jar
+          (cd artifacts && sha256sum *.zip *.jar > SHA256SUMS.txt)
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4

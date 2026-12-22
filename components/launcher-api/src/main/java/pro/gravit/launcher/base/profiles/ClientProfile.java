@@ -65,9 +65,9 @@ public final class ClientProfile implements Comparable<ClientProfile>, ProfileFe
     @LauncherNetworkAPI
     private final List<CompatibilityFlags> flags;
     @LauncherNetworkAPI
-    private int recommendJavaVersion = 8;
+    private int recommendJavaVersion = 27;
     @LauncherNetworkAPI
-    private int minJavaVersion = 8;
+    private int minJavaVersion = 27;
     @LauncherNetworkAPI
     private int maxJavaVersion = 999;
     @LauncherNetworkAPI
