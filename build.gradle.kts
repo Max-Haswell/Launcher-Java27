@@ -1,5 +1,5 @@
 plugins {
-    id("com.gradleup.shadow") version "9.2.2" apply false
+    id("com.gradleup.shadow") version "9.6.1" apply false
     id("java")
     id("maven-publish")
 }
@@ -41,7 +41,7 @@ subprojects {
     }
     dependencies {
         testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-        testImplementation(platform("org.junit:junit-bom:5.10.0"))
+        testImplementation(platform("org.junit:junit-bom:6.1.3"))
         testImplementation("org.junit.jupiter:junit-jupiter")
     }
 
@@ -61,7 +61,7 @@ repositories {
 }
 
 dependencies {
-    testImplementation(platform("org.junit:junit-bom:5.10.0"))
+    testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
 }
 

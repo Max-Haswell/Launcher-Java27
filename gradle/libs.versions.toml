@@ -1,30 +1,30 @@
 [versions]
-kotlin = "2.3.21"
-gson = "2.14.0"
-jline = "4.3.1"
+kotlin = "2.5.0"
+gson = "2.15.0"
+jline = "4.7.1"
 jansi = "2.4.3"
-slf4j = "2.0.18"
-oshi = "7.5.0"
+slf4j = "2.0.20"
+oshi = "7.9.0"
 # LaunchServer libraries
 log4j = "2.26.1"
-netty = "4.2.17.Final"
-bouncycastle = "1.84"
+netty = "4.2.22.Final"
+bouncycastle = "1.87"
 jjwt = "0.13.0"
 progressbar = "0.10.2"
 asm = "9.10.1"
-proguard = "7.9.1"
+proguard = "7.10.0"
 # Database libraries
 hikari = "7.1.0"
-postgresql = "42.7.13"
-mysql = "26.7.0"
-mariadb = "3.5.10"
-h2 = "2.4.240"
+postgresql = "42.7.15"
+mysql = "26.10.0"
+mariadb = "4.0.0"
+h2 = "2.6.260"
 totp = "1.7.1"
 # Modules libraries
-sentry = "8.46.0"
+sentry = "8.69.1"
 jbcrypt = "0.4"
 discord-game-sdk = "v1.0.0"
-jmdns = '3.6.3'
+jmdns = '3.6.5'
 
 [libraries]
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
