@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "com.gravitlauncher.launcher"
-version = "1.0.0"
+version = providers.gradleProperty("releaseVersion").orElse("1.0.0").get()
 
 // Keep every Java project, including the nested LauncherModules subprojects,
 // on the same bytecode/API baseline. The projects-evaluated hook intentionally

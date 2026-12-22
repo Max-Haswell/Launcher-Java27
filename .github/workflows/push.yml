@@ -1,5 +1,8 @@
 name: push
-on: push
+on:
+  push:
+    branches:
+      - "**"
 jobs:
   launcher:
     name: Launcher
@@ -24,11 +27,43 @@ jobs:
           java-version: 27
           distribution: temurin
 
+      - name: Calculate release version
+        id: release-version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import os
+          import re
+          import subprocess
+
+          repository = os.environ["GITHUB_REPOSITORY"]
+          output = subprocess.check_output(
+              ["gh", "api", "--paginate", f"repos/{repository}/releases?per_page=100", "--jq", ".[].tag_name"],
+              text=True,
+          )
+          versions = []
+          for tag in output.splitlines():
+              match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", tag)
+              if match:
+                  versions.append(tuple(map(int, match.groups())))
+
+          major, minor, patch = max(versions, default=(1, 0, 0))
+          if not versions:
+              major, minor, patch = 1, 0, 1
+          else:
+              patch += 1
+          version = f"{major}.{minor}.{patch}"
+          print(f"RELEASE_VERSION={version}")
+          print(f"RELEASE_TAG=v{version}")
+          PY
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
       - name: Build with Gradle
-        run: ./gradlew build
+        run: ./gradlew -PreleaseVersion=${{ env.RELEASE_VERSION }} build
 
       - name: Create artifacts
         run: |
@@ -45,25 +80,16 @@ jobs:
           name: Launcher
           path: artifacts
 
-      - name: Get version value, set to env
-        if: startsWith(github.event.ref, 'refs/tags')
-        run: echo "LAUNCHER_VERSION=$(echo ${{ github.event.ref }} | awk -F\/ '{print $3}')" >> $GITHUB_ENV
-
-      - name: Prebuild release files
-        if: startsWith(github.event.ref, 'refs/tags')
-        run: |
-          cd artifacts
-
       - name: Create release
         id: create_release
         uses: softprops/action-gh-release@v2
-        if: startsWith(github.event.ref, 'refs/tags')
+        if: startsWith(github.ref, 'refs/heads/') && (github.ref == 'refs/heads/arena/aa75fc61-launcher-java27' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-#       Список настроек тута: https://github.com/softprops/action-gh-release#-customizing
-#       Можно сделать пуш описания релиза из файла
         with:
-          name: GravitLauncher - v1
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
+          name: GravitLauncher - v${{ env.RELEASE_VERSION }}
           draft: false
           prerelease: false
           files: |
