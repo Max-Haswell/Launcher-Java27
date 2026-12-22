@@ -7,6 +7,7 @@ import pro.gravit.launchserver.command.profiles.ProfilesCommand;
 import pro.gravit.launchserver.command.service.*;
 import pro.gravit.launchserver.command.tools.SignDirCommand;
 import pro.gravit.launchserver.command.tools.SignJarCommand;
+import pro.gravit.launchserver.command.updates.SyncCommand;
 import pro.gravit.utils.command.BaseCommandCategory;
 import pro.gravit.utils.command.basic.ClearCommand;
 import pro.gravit.utils.command.basic.GCCommand;
@@ -27,11 +28,14 @@ public abstract class CommandHandler extends pro.gravit.utils.command.CommandHan
         Category basicCategory = new Category(basic, "basic", "Base LaunchServer commands");
         handler.registerCategory(basicCategory);
 
-        // Register sync commands
+        // Register profile and sync commands
         BaseCommandCategory updates = new BaseCommandCategory();
         //updates.registerCommand("indexAsset", new IndexAssetCommand(server));
         //updates.registerCommand("unindexAsset", new UnindexAssetCommand(server));
         updates.registerCommand("profile", new ProfilesCommand(server));
+        updates.registerCommand("syncProfiles", new SyncCommand(server, SyncCommand.SyncMode.PROFILES));
+        updates.registerCommand("syncUpdates", new SyncCommand(server, SyncCommand.SyncMode.UPDATES));
+        updates.registerCommand("sync", new SyncCommand(server, SyncCommand.SyncMode.ALL));
         Category updatesCategory = new Category(updates, "updates", "Update and Sync Management");
         handler.registerCategory(updatesCategory);
 

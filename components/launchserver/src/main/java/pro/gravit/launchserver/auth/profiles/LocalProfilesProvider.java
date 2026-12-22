@@ -225,6 +225,22 @@ public class LocalProfilesProvider extends ProfilesProvider implements Reconfigu
         sync(null);
     }
 
+    public void syncProfiles() throws IOException {
+        Files.createDirectories(Path.of(profilesDir));
+        readProfilesDir();
+    }
+
+    public void syncUpdates() throws IOException {
+        Files.createDirectories(Path.of(updatesDir));
+        sync(null);
+    }
+
+    public void syncAll() throws IOException {
+        // Rebuild update hashes first so loaded profiles reference the refreshed directories.
+        syncUpdates();
+        syncProfiles();
+    }
+
     public void sync(Collection<String> dirs) throws IOException {
         logger.info("Syncing updates dir");
         Map<String, HashedDir> newUpdatesDirMap = new ConcurrentHashMap<>(16);
@@ -353,26 +369,29 @@ public class LocalProfilesProvider extends ProfilesProvider implements Reconfigu
 
     @Override
     public Map<String, Command> getCommands() {
-        return Map.of( "sync",
-                new SubCommand("[]", "sync all") {
+        return Map.of(
+                "sync", new SubCommand("[]", "sync profiles and updates") {
                     @Override
                     public void invoke(String... args) throws Exception {
-                        try {
-                            if (!IOHelper.isDir(Path.of(updatesDir)))
-                                Files.createDirectory(Path.of(updatesDir));
-                            sync(null);
-                        } catch (IOException e) {
-                            logger.error("Updates not synced", e);
-                        }
-                        try {
-                            Path profilesDirPath = Path.of(profilesDir);
-                            if (!IOHelper.isDir(profilesDirPath))
-                                Files.createDirectory(profilesDirPath);
-                            readProfilesDir();
-                        } catch (IOException e) {
-                            logger.error("Profiles not synced", e);
-                        }
+                        verifyArgs(args, 0);
+                        syncAll();
                         logger.info("Profiles and updates synced");
+                    }
+                },
+                "syncProfiles", new SubCommand("[]", "sync profiles") {
+                    @Override
+                    public void invoke(String... args) throws Exception {
+                        verifyArgs(args, 0);
+                        syncProfiles();
+                        logger.info("Profiles synced");
+                    }
+                },
+                "syncUpdates", new SubCommand("[]", "sync updates directory") {
+                    @Override
+                    public void invoke(String... args) throws Exception {
+                        verifyArgs(args, 0);
+                        syncUpdates();
+                        logger.info("Updates directory synced");
                     }
                 }
         );
