@@ -67,7 +67,7 @@ jobs:
       - name: Create artifacts
         run: |
           mkdir -p artifacts
-          cp components/launchserver/build/distributions/launchserver*.zip artifacts/LaunchServerBuild.zip
+          cp components/launchserver/build/distributions/launchserver*.zip "artifacts/LaunchServerBuild-v${RELEASE_VERSION}.zip"
           cp components/serverwrapper/build/libs/serverwrapper*-all.jar artifacts/ServerWrapper.jar
           cp components/serverwrapper/build/libs/serverwrapper*-inline.jar artifacts/ServerWrapperInline.jar
           cp components/launcher-runtime/build/libs/*-all.jar artifacts/Launcher.jar
@@ -81,7 +81,8 @@ jobs:
           PREVIOUS_TAG: ${{ env.PREVIOUS_TAG }}
           RELEASE_TAG: ${{ env.RELEASE_TAG }}
         run: |
-          checksum=$(sha256sum artifacts/LaunchServerBuild.zip | awk '{print $1}')
+          archive="LaunchServerBuild-v${RELEASE_VERSION}.zip"
+          checksum=$(sha256sum "artifacts/${archive}" | awk '{print $1}')
           {
             echo "## What's Changed"
             if [ -n "$PREVIOUS_TAG" ]; then
@@ -96,7 +97,7 @@ jobs:
             fi
             echo
             echo "### Assets"
-            printf '%s\n' '- `LaunchServerBuild.zip`'
+            printf -- '- `%s`\n' "$archive"
             printf '  - SHA-256: `%s`\n' "$checksum"
           } > artifacts/RELEASE_NOTES.md
 
@@ -120,4 +121,4 @@ jobs:
           draft: false
           prerelease: false
           files: |
-            artifacts/LaunchServerBuild.zip
+            artifacts/LaunchServerBuild-v${{ env.RELEASE_VERSION }}.zip
