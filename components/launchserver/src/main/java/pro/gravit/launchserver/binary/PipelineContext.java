@@ -65,12 +65,16 @@ public class PipelineContext {
     }
 
     public UpdatesProvider.UpdateUploadInfo makeUploadInfo(CoreFeatureAPI.UpdateVariant variant) {
-        if(getLastest() == null) {
+        return makeUploadInfo(variant, getLastest());
+    }
+
+    public UpdatesProvider.UpdateUploadInfo makeUploadInfo(CoreFeatureAPI.UpdateVariant variant, Path path) {
+        if(path == null) {
             return null;
         }
         try {
-            byte[] hash = SecurityHelper.digest(SecurityHelper.DigestAlgorithm.SHA512, getLastest());
-            return new UpdatesProvider.UpdateUploadInfo(getLastest(), variant, new UpdatesProvider.BuildSecrets(
+            byte[] hash = SecurityHelper.digest(SecurityHelper.DigestAlgorithm.SHA512, path);
+            return new UpdatesProvider.UpdateUploadInfo(path, variant, new UpdatesProvider.BuildSecrets(
                     getProperty("checkClientSecret"), hash,
                     getProperty("build.privateKey"),
                     getProperty("build.publicKey")

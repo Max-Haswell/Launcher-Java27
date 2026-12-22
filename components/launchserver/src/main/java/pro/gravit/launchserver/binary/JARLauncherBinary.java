@@ -51,5 +51,6 @@ public final class JARLauncherBinary extends LauncherBinary {
         tasks.add(new AdditionalFixesApplyTask(server));
         if (server.config.launcher.compress) tasks.add(new CompressBuildTask(server));
         tasks.add(new SignJarTask(server.config.sign, server));
+        tasks.add(new BuildWindowsInstallerTask(server));
     }
 }

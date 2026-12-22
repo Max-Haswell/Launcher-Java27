@@ -17,6 +17,7 @@ import pro.gravit.launcher.runtime.client.events.ClientEngineInitPhase;
 import pro.gravit.launcher.client.events.ClientExitPhase;
 import pro.gravit.launcher.runtime.client.events.ClientPreGuiPhase;
 import pro.gravit.launcher.runtime.console.ModulesCommand;
+import pro.gravit.launcher.runtime.gui.HaswellRuntimeProvider;
 import pro.gravit.launcher.runtime.gui.NoRuntimeProvider;
 import pro.gravit.launcher.runtime.gui.RuntimeProvider;
 import pro.gravit.launcher.runtime.managers.ConsoleManager;
@@ -133,12 +134,14 @@ public class LauncherEngine {
         LauncherEngine.modulesManager.initModules(null);
         // Start Launcher
         initGson(LauncherEngine.modulesManager);
-        ConsoleManager.initConsole();
+        if (System.console() != null) {
+            ConsoleManager.initConsole();
+        }
         LauncherEngine.modulesManager.invokeEvent(new PreConfigPhase());
         Launcher.getConfig(); // init config
         long startTime = System.currentTimeMillis();
         try {
-            newInstance(false).start(args);
+            newInstance(false, HaswellRuntimeProvider.class).start(args);
         } catch (Exception e) {
             logger.error("", e);
             return;
@@ -201,6 +204,8 @@ public class LauncherEngine {
     }
 
     private void registerCommands() {
-        ConsoleManager.handler.registerCommand("modules", new ModulesCommand());
+        if (ConsoleManager.handler != null) {
+            ConsoleManager.handler.registerCommand("modules", new ModulesCommand());
+        }
     }
 }

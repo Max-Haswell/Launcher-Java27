@@ -324,6 +324,10 @@ public final class LaunchServer implements Runnable, AutoCloseable, Reconfigurab
                 var context = mainJar.build();
                 var info = context.makeUploadInfo(CoreFeatureAPI.UpdateVariant.JAR);
                 list.add(info);
+                Path windowsInstaller = context.getArtifacts().get(CoreFeatureAPI.UpdateVariant.EXE_WINDOWS_X86_64.name());
+                if (windowsInstaller != null) {
+                    list.add(context.makeUploadInfo(CoreFeatureAPI.UpdateVariant.EXE_WINDOWS_X86_64, windowsInstaller));
+                }
                 contexts.add(context);
             }
             for(var e : launcherBinaries.entrySet()) {
