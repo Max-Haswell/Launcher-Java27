@@ -342,6 +342,7 @@ public final class LaunchServer implements Runnable, AutoCloseable, Reconfigurab
                 contexts.add(context);
             }
             config.updatesProvider.pushUpdate(list);
+            WindowsMsiBuilder.buildIfReady(this);
         } finally {
             for(var e : contexts) {
                 e.clear();
