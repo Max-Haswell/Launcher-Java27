@@ -29,8 +29,10 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.*;
 
@@ -38,6 +40,7 @@ public class ClientLauncherProcess {
 
     private static final Logger logger =
             LoggerFactory.getLogger(ClientLauncherProcess.class);
+    private static final ClientProfile.Version MINECRAFT_1_10_2 = ClientProfile.Version.of("1.10.2");
 
     public final List<String> pre = new LinkedList<>();
     public final ClientParams params = new ClientParams();
@@ -254,6 +257,7 @@ public class ClientLauncherProcess {
         processBuilder.environment().put("JAVA_HOME", javaVersion.jvmDir.toAbsolutePath().toString());
         processBuilder.environment().putAll(systemEnv);
         processBuilder.directory(workDir.toFile());
+        applyLauncherLanguage();
         processBuilder.inheritIO();
         if (pipeOutput) {
             processBuilder.redirectErrorStream(true);
@@ -262,6 +266,100 @@ public class ClientLauncherProcess {
         process = processBuilder.start();
         LauncherEngine.modulesManager.invokeEvent(new ClientProcessBuilderLaunchedEvent(this));
         isStarted = true;
+    }
+
+    private void applyLauncherLanguage() {
+        String language = "ru";
+        Path languageFile = null;
+        try {
+            languageFile = DirBridge.dir.resolve("language.txt");
+            if (Files.isRegularFile(languageFile)) {
+                String configuredLanguage = Files.readString(languageFile, StandardCharsets.UTF_8)
+                        .replace("\uFEFF", "").strip().toLowerCase(Locale.ROOT);
+                if (Set.of("ru", "en", "uk", "be", "pl").contains(configuredLanguage)) {
+                    language = configuredLanguage;
+                } else {
+                    logger.warn("Unknown launcher language '{}' in {}; using ru", configuredLanguage, languageFile);
+                }
+            }
+        } catch (Exception e) {
+            logger.warn("Could not read launcher language from {}; using ru", languageFile, e);
+        }
+
+        ClientProfile.Version version = params.profile == null ? null : params.profile.getVersion();
+        String locale = toMinecraftLocale(language, version);
+        Path optionsFile = null;
+        try {
+            optionsFile = workDir.resolve("options.txt");
+            String existingOptions = Files.exists(optionsFile)
+                    ? Files.readString(optionsFile, StandardCharsets.UTF_8)
+                    : "";
+            String updatedOptions = replaceLanguageOption(existingOptions, locale);
+            Files.writeString(optionsFile, updatedOptions, StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+        } catch (Exception e) {
+            logger.warn("Could not set Minecraft language in {}; continuing game launch", optionsFile, e);
+        }
+    }
+
+    static String toMinecraftLocale(String language, ClientProfile.Version version) {
+        String locale = switch (language) {
+            case "en" -> "en_us";
+            case "uk" -> "uk_ua";
+            case "be" -> "be_by";
+            case "pl" -> "pl_pl";
+            default -> "ru_ru";
+        };
+        if (version != null && version.compareTo(MINECRAFT_1_10_2) <= 0) {
+            locale = locale.substring(0, 3) + locale.substring(3).toUpperCase(Locale.ROOT);
+        }
+        return locale;
+    }
+
+    static String replaceLanguageOption(String options, String locale) {
+        StringBuilder updated = new StringBuilder(options.length() + locale.length() + 8);
+        String lineSeparator = System.lineSeparator();
+        boolean found = false;
+        boolean foundLineSeparator = false;
+        for (int offset = 0; offset < options.length();) {
+            int lineEnd = offset;
+            while (lineEnd < options.length() && options.charAt(lineEnd) != '\r' && options.charAt(lineEnd) != '\n') {
+                lineEnd++;
+            }
+            String line = options.substring(offset, lineEnd);
+            if (line.startsWith("lang:")) {
+                updated.append("lang:").append(locale);
+                found = true;
+            } else {
+                updated.append(line);
+            }
+            if (lineEnd < options.length()) {
+                int separatorEnd = lineEnd + 1;
+                if (options.charAt(lineEnd) == '\r' && separatorEnd < options.length() && options.charAt(separatorEnd) == '\n') {
+                    separatorEnd++;
+                }
+                String separator = options.substring(lineEnd, separatorEnd);
+                updated.append(separator);
+                if (!foundLineSeparator) {
+                    lineSeparator = separator;
+                    foundLineSeparator = true;
+                }
+                offset = separatorEnd;
+            } else {
+                offset = lineEnd;
+            }
+        }
+        if (!found) {
+            boolean hasTrailingLineSeparator = options.endsWith("\n") || options.endsWith("\r");
+            if (!options.isEmpty() && !hasTrailingLineSeparator) {
+                updated.append(lineSeparator);
+            }
+            updated.append("lang:").append(locale);
+            if (hasTrailingLineSeparator) {
+                updated.append(lineSeparator);
+            }
+        }
+        return updated.toString();
     }
 
     private void applyJava9Params(List<String> processArgs) {

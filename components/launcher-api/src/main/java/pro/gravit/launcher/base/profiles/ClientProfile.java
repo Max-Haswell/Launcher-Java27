@@ -170,8 +170,10 @@ public final class ClientProfile implements Comparable<ClientProfile>, ProfileFe
     public FileNameMatcher getClientUpdateMatcher() {
         String[] updateArray = update.toArray(new String[0]);
         String[] verifyArray = updateVerify.toArray(new String[0]);
-        List<String> excludeList;
-        excludeList = updateExclusions;
+        List<String> excludeList = new ArrayList<>(updateExclusions);
+        if (!excludeList.contains("options.txt")) {
+            excludeList.add("options.txt");
+        }
         String[] exclusionsArray = excludeList.toArray(new String[0]);
         return new FileNameMatcher(updateArray, verifyArray, exclusionsArray);
     }
