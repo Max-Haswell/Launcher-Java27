@@ -21,6 +21,7 @@ import pro.gravit.launcher.runtime.gui.HaswellRuntimeProvider;
 import pro.gravit.launcher.runtime.gui.NoRuntimeProvider;
 import pro.gravit.launcher.runtime.gui.RuntimeProvider;
 import pro.gravit.launcher.runtime.managers.ConsoleManager;
+import pro.gravit.utils.command.StdCommandHandler;
 import pro.gravit.launcher.client.utils.NativeJVMHalt;
 import pro.gravit.launcher.core.LauncherTrustManager;
 import pro.gravit.launcher.base.modules.events.OfflineModeEvent;
@@ -136,6 +137,9 @@ public class LauncherEngine {
         initGson(LauncherEngine.modulesManager);
         if (System.console() != null) {
             ConsoleManager.initConsole();
+        } else {
+            ConsoleManager.handler = new StdCommandHandler(false);
+            ConsoleManager.registerCommands();
         }
         LauncherEngine.modulesManager.invokeEvent(new PreConfigPhase());
         Launcher.getConfig(); // init config
