@@ -72,13 +72,9 @@ public class DirBridge {
                 return local;
             }
         } else if (JVMHelper.OS_TYPE == JVMHelper.OS.MUSTDIE) {
-            if (System.getenv().containsKey("appdata"))
-                return Paths.get(System.getenv().get("appdata")).toAbsolutePath();
-            if (System.getenv().containsKey("APPDATA")) // Because it is windows
-                return Paths.get(System.getenv().get("APPDATA")).toAbsolutePath();
-            Path appdata = IOHelper.HOME_DIR.resolve("AppData").resolve("Roaming");
-            if (!IOHelper.isDir(appdata)) Files.createDirectories(appdata);
-            return appdata;
+            Path games = Paths.get("C:", "Games");
+            Files.createDirectories(games);
+            return games;
         } else if (JVMHelper.OS_TYPE == JVMHelper.OS.MACOSX) {
             Path minecraft = IOHelper.HOME_DIR.resolve("minecraft");
             if (!IOHelper.isDir(minecraft)) Files.createDirectories(minecraft);
