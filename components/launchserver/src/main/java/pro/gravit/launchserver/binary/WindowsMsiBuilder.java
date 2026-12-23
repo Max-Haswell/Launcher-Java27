@@ -438,7 +438,7 @@ public final class WindowsMsiBuilder {
                         </Directory>
                       </Directory>
                     </StandardDirectory>
-                    <StandardDirectory Id="CommonDesktopFolder" />
+                    <StandardDirectory Id="DesktopFolder" />
                   </Fragment>
                   <Fragment>
                     <DirectoryRef Id="INSTALLDIR">
@@ -447,7 +447,7 @@ public final class WindowsMsiBuilder {
                         <RegistryValue Root="HKLM" Key="%s" Name="Permissions" Type="integer" Value="1" KeyPath="yes" />
                       </Component>
                       <Component Id="%s" Guid="%s">
-                        <Shortcut Id="DesktopShortcutItem" Directory="CommonDesktopFolder" Name="%s" Target="[INSTALLDIR]%s.exe" WorkingDirectory="INSTALLDIR" Icon="ProductIcon" />
+                        <Shortcut Id="DesktopShortcutItem" Directory="DesktopFolder" Name="%s" Target="[INSTALLDIR]%s.exe" WorkingDirectory="INSTALLDIR" Icon="ProductIcon" />
                         <RegistryValue Root="HKLM" Key="%s" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
                       </Component>
                     </DirectoryRef>
@@ -469,7 +469,7 @@ public final class WindowsMsiBuilder {
         }
         StringBuilder output = new StringBuilder();
         for (DirectoryNode child : node.children.values()) {
-            String childId = "DIR_" + stableGuid("dir:" + child.relative).replace("-", "").substring(0, 16);
+            String childId = wixId("DIR_", "dir:" + child.relative);
             output.append("<Directory Id=\"").append(childId).append("\" Name=\"").append(xml(child.name)).append("\">")
                     .append(emitDirectoryChildren(child, childId, refs, components)).append("</Directory>");
         }
@@ -478,8 +478,8 @@ public final class WindowsMsiBuilder {
 
     private static void addFileComponent(String seed, String directoryId, Path source, String installedName,
                                          List<String> refs, StringBuilder components) {
-        String componentId = "CMP_" + stableGuid(seed).replace("-", "").substring(0, 16);
-        String fileId = "FIL_" + stableGuid("file:" + seed).replace("-", "").substring(0, 16);
+        String componentId = wixId("CMP_", seed);
+        String fileId = wixId("FIL_", "file:" + seed);
         refs.add(componentId);
         components.append("<Component Id=\"").append(componentId).append("\" Directory=\"").append(directoryId)
                 .append("\" Guid=\"").append(stableGuid("component:" + seed)).append("\"><File Id=\"")
@@ -501,6 +501,11 @@ public final class WindowsMsiBuilder {
 
     private static String stableGuid(String value) {
         return "{" + UUID.nameUUIDFromBytes(value.getBytes(StandardCharsets.UTF_8)).toString().toUpperCase(Locale.ROOT) + "}";
+    }
+
+    private static String wixId(String prefix, String seed) {
+        return prefix + UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8))
+                .toString().replace("-", "").substring(0, 16).toUpperCase(Locale.ROOT);
     }
 
     private static String xml(String value) {
