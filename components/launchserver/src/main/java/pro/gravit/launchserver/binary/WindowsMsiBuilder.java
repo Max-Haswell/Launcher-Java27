@@ -12,15 +12,22 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.DigestOutputStream;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 /** Packages the Windows Prestarter executable and server JRE into an all-users MSI. */
 public final class WindowsMsiBuilder {
@@ -55,15 +62,17 @@ public final class WindowsMsiBuilder {
         }
 
         Path javaDir = findJavaDirectory(server, updatesRoot);
-        Path manifest = updatesRoot.resolve(JAVA_MANIFEST_RELATIVE_PATH);
-        if (javaDir == null || !Files.isRegularFile(manifest)) {
-            logger.warn("Skipping Windows MSI: expected one configured Java 27 x64 directory and {}", manifest);
+        if (javaDir == null) {
+            logger.warn("Skipping Windows MSI: no unique Java 27 x64 directory was found in {}", updatesRoot);
             return;
         }
         if (!Files.isRegularFile(javaDir.resolve("bin").resolve("javaw.exe"))) {
             logger.warn("Skipping Windows MSI: {} does not contain bin/javaw.exe", javaDir);
             return;
         }
+
+        Path manifest = updatesRoot.resolve(JAVA_MANIFEST_RELATIVE_PATH);
+        publishJavaArchiveAndManifest(javaDir, manifest);
 
         String projectName = safeName(server.config.projectName, "Haswell.Test");
         if (!projectName.equals("Haswell.Test")) {
@@ -160,6 +169,97 @@ public final class WindowsMsiBuilder {
             }
         }
         return null;
+    }
+
+    /**
+     * Publish the local runtime in the format consumed by LauncherPrestarter-Java27.
+     * This keeps the manifest/archive in sync with the Java directory included in the MSI,
+     * and means operators do not need a separate Python publishing step.
+     */
+    private static void publishJavaArchiveAndManifest(Path javaDir, Path manifestPath) throws IOException {
+        Path releaseFile = javaDir.resolve("release");
+        if (!Files.isRegularFile(releaseFile)) {
+            throw new IOException("Cannot publish Java runtime: missing " + releaseFile);
+        }
+        Properties release = new Properties();
+        try (InputStream input = Files.newInputStream(releaseFile)) {
+            release.load(input);
+        }
+        String version = unquote(release.getProperty("JAVA_VERSION", "").trim());
+        if (!version.matches("27(?:\\.\\d+)*(?:\\+\\d+)?")) {
+            throw new IOException("Expected Java 27 in " + releaseFile + " but JAVA_VERSION is '" + version + "'");
+        }
+        String osName = unquote(release.getProperty("OS_NAME", "").trim());
+        String osArch = unquote(release.getProperty("OS_ARCH", "").trim());
+        if (!osName.equalsIgnoreCase("Windows") || !(osArch.equalsIgnoreCase("x86_64") || osArch.equalsIgnoreCase("amd64"))) {
+            throw new IOException("Expected Windows x64 Java in " + releaseFile + " but found " + osName + " / " + osArch);
+        }
+        String folderVersion = version.split("\\+", 2)[0];
+        String expectedJavaDir = "jre-" + folderVersion + "-winX64";
+        if (!javaDir.getFileName().toString().equalsIgnoreCase(expectedJavaDir)) {
+            throw new IOException("Java folder must be named " + expectedJavaDir + " to match its release file, found " + javaDir.getFileName());
+        }
+        String modules = unquote(release.getProperty("MODULES", ""));
+        if (!modules.contains("javafx.controls")) {
+            logger.warn("The Java runtime at {} does not list javafx.controls in its release metadata", javaDir);
+        }
+
+        Path publishDir = manifestPath.getParent();
+        Files.createDirectories(publishDir);
+        List<Path> javaFiles;
+        try (Stream<Path> walk = Files.walk(javaDir)) {
+            javaFiles = walk.filter(Files::isRegularFile)
+                    .sorted(Comparator.comparing(path -> javaDir.relativize(path).toString()))
+                    .toList();
+        }
+        if (javaFiles.isEmpty()) throw new IOException("Java directory is empty: " + javaDir);
+
+        MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IOException("SHA-256 is not available", e);
+        }
+        String archivePrefix = "jre-" + version + "-windows-amd64-";
+        Path archiveTemp = publishDir.resolve("windows-amd64.zip.part");
+        Files.deleteIfExists(archiveTemp);
+        try (ZipOutputStream zip = new ZipOutputStream(new DigestOutputStream(
+                Files.newOutputStream(archiveTemp), digest))) {
+            for (Path file : javaFiles) {
+                String relative = javaDir.relativize(file).toString().replace('\\', '/');
+                ZipEntry entry = new ZipEntry("jre/" + relative);
+                entry.setTime(0L);
+                zip.putNextEntry(entry);
+                Files.copy(file, zip);
+                zip.closeEntry();
+            }
+        } catch (IOException e) {
+            Files.deleteIfExists(archiveTemp);
+            throw e;
+        }
+        String sha256 = HexFormat.of().formatHex(digest.digest());
+        String archiveName = archivePrefix + sha256.substring(0, 8) + ".zip";
+        Path archive = publishDir.resolve(archiveName);
+        Files.move(archiveTemp, archive, StandardCopyOption.REPLACE_EXISTING);
+        long size = Files.size(archive);
+
+        String json = "{\n" +
+                "  \"version\": \"" + version + "\",\n" +
+                "  \"filename\": \"" + archiveName + "\",\n" +
+                "  \"size\": " + size + ",\n" +
+                "  \"sha256\": \"" + sha256 + "\"\n" +
+                "}\n";
+        Path manifestTemp = manifestPath.resolveSibling(manifestPath.getFileName() + ".part");
+        Files.writeString(manifestTemp, json, StandardCharsets.UTF_8);
+        Files.move(manifestTemp, manifestPath, StandardCopyOption.REPLACE_EXISTING);
+        logger.info("Published Java 27 Windows x64 archive {} and manifest {}", archive, manifestPath);
+    }
+
+    private static String unquote(String value) {
+        if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+            return value.substring(1, value.length() - 1);
+        }
+        return value;
     }
 
     private static String makeWixSource(String projectName, String binaryName, String version, String upgradeCode,
