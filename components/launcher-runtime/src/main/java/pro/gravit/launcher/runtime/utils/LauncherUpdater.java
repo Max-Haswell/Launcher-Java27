@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.net.URLConnection;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyManagementException;
@@ -66,6 +67,54 @@ public class LauncherUpdater {
                 SecurityHelper.digest(SecurityHelper.DigestAlgorithm.MD5, pathToLauncher)))
             throw new IOException("Invalid update (launcher needs update, but link has old launcher), check LaunchServer config...");
         return tempFile;
+    }
+
+    /**
+     * Windows keeps the currently running executable locked until the JVM has fully exited.
+     * Delegate replacement and restart to PowerShell instead of writing from a shutdown hook.
+     */
+    public static void updateWindowsExecutableAfterExit(Path updateFile) throws IOException {
+        Path launcherPath = getLauncherPath();
+        Path script = Files.createTempFile("launcher-update-", ".ps1");
+        String scriptContent = """
+                param([long]$LauncherPid, [string]$UpdateFile, [string]$LauncherFile, [string]$ScriptFile)
+                $ErrorActionPreference = 'Stop'
+                try { Wait-Process -Id $LauncherPid -ErrorAction SilentlyContinue } catch {}
+                $stagedFile = "$LauncherFile.update"
+                $lastError = $null
+                for ($attempt = 0; $attempt -lt 120; $attempt++) {
+                    try {
+                        Copy-Item -LiteralPath $UpdateFile -Destination $stagedFile -Force
+                        Move-Item -LiteralPath $stagedFile -Destination $LauncherFile -Force
+                        Start-Process -FilePath $LauncherFile -WorkingDirectory (Split-Path -LiteralPath $LauncherFile -Parent)
+                        Remove-Item -LiteralPath $UpdateFile -Force -ErrorAction SilentlyContinue
+                        Remove-Item -LiteralPath $ScriptFile -Force -ErrorAction SilentlyContinue
+                        exit 0
+                    } catch {
+                        $lastError = $_
+                        Remove-Item -LiteralPath $stagedFile -Force -ErrorAction SilentlyContinue
+                        Start-Sleep -Milliseconds 500
+                    }
+                }
+                $lastError | Out-File -FilePath (Join-Path $env:TEMP 'Launcher-update-error.log') -Encoding utf8
+                """;
+        Files.writeString(script, scriptContent, StandardCharsets.UTF_8);
+        try {
+            new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                    "-WindowStyle", "Hidden", "-File", script.toAbsolutePath().toString(),
+                    "-LauncherPid", Long.toString(ProcessHandle.current().pid()),
+                    "-UpdateFile", updateFile.toAbsolutePath().toString(),
+                    "-LauncherFile", launcherPath.toAbsolutePath().toString(),
+                    "-ScriptFile", script.toAbsolutePath().toString())
+                    .redirectInput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            logger.info("Scheduled Windows launcher update; helper will replace {} after this process exits", launcherPath);
+        } catch (IOException e) {
+            Files.deleteIfExists(script);
+            throw new IOException("Could not start the Windows update helper", e);
+        }
     }
 
     public static void restart() {

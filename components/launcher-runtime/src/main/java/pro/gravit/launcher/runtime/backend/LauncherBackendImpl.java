@@ -10,6 +10,7 @@ import pro.gravit.launcher.base.config.SimpleConfigurable;
 import pro.gravit.launcher.base.profiles.ClientProfile;
 import pro.gravit.launcher.base.request.RequestException;
 import pro.gravit.launcher.base.request.RequestOfflineModeAPIImpl;
+import pro.gravit.launcher.base.request.update.LauncherRequest;
 import pro.gravit.launcher.base.vfs.Vfs;
 import pro.gravit.launcher.base.vfs.directory.FileVfsDirectory;
 import pro.gravit.launcher.base.vfs.file.CachedVfsFile;
@@ -147,15 +148,24 @@ public class LauncherBackendImpl implements LauncherBackendAPI, TextureUploadExt
                 callback.onShutdown();
                 shutdown();
                 Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-                    try(InputStream input = IOHelper.newInput(tempFile)) {
-                        try(OutputStream output = IOHelper.newOutput(LauncherUpdater.getLauncherPath())) {
-                            input.transferTo(output);
+                    try {
+                        CoreFeatureAPI.UpdateVariant updateVariant = LauncherRequest.getUpdateVariant();
+                        if (updateVariant == CoreFeatureAPI.UpdateVariant.EXE_WINDOWS_X86_64
+                                || updateVariant == CoreFeatureAPI.UpdateVariant.EXE_WINDOWS_X86
+                                || updateVariant == CoreFeatureAPI.UpdateVariant.EXE_WINDOWS_ARM64) {
+                            LauncherUpdater.updateWindowsExecutableAfterExit(tempFile);
+                        } else {
+                            try(InputStream input = IOHelper.newInput(tempFile)) {
+                                try(OutputStream output = IOHelper.newOutput(LauncherUpdater.getLauncherPath())) {
+                                    input.transferTo(output);
+                                }
+                            }
+                            LauncherUpdater.restart();
                         }
-                        LauncherUpdater.restart();
                     } catch (IOException e) {
-                        logger.error("", e);
+                        logger.error("Could not apply launcher update during shutdown", e);
                     }
-                }));
+                }, "Launcher update"));
             }
             if(backendSettings.authId != null) {
                 for(var e : authMethods) {
