@@ -11,6 +11,7 @@ import pro.gravit.launchserver.auth.updates.UpdatesProvider;
 import pro.gravit.launchserver.binary.JARLauncherBinary;
 import pro.gravit.launchserver.binary.LauncherBinary;
 import pro.gravit.launchserver.binary.PipelineContext;
+import pro.gravit.launchserver.binary.WindowsMsiBuilder;
 import pro.gravit.launchserver.config.LaunchServerConfig;
 import pro.gravit.launchserver.config.LauncherModulesConfig;
 import pro.gravit.launchserver.helper.SignHelper;
