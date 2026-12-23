@@ -27,6 +27,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 /** Packages the Windows Prestarter executable and server JRE into an all-users MSI. */
@@ -61,28 +62,37 @@ public final class WindowsMsiBuilder {
             return;
         }
 
-        Path javaDir = findJavaDirectory(server, updatesRoot);
-        if (javaDir == null) {
-            logger.warn("Skipping Windows MSI: no unique Java 27 x64 directory was found in {}", updatesRoot);
-            return;
-        }
-        if (!Files.isRegularFile(javaDir.resolve("bin").resolve("javaw.exe"))) {
-            logger.warn("Skipping Windows MSI: {} does not contain bin/javaw.exe", javaDir);
-            return;
-        }
-
-        Path manifest = updatesRoot.resolve(JAVA_MANIFEST_RELATIVE_PATH);
-        publishJavaArchiveAndManifest(javaDir, manifest);
-
-        String projectName = safeName(server.config.projectName, "Haswell.Test");
-        if (!projectName.equals("Haswell.Test")) {
-            logger.warn("Skipping Windows MSI: the current Prestarter fork installs Java under C:\\Games\\Haswell.Test, but projectName is {}", projectName);
-            return;
-        }
-        String binaryName = safeName(updates.binaryName, "HaswellTest");
-        Path output = updatesRoot.resolve(binaryName + ".msi");
         Path work = server.createTempDirectory("windows-msi");
         try {
+            Path manifest = updatesRoot.resolve(JAVA_MANIFEST_RELATIVE_PATH);
+            Path javaDir = findJavaDirectory(server, updatesRoot);
+            boolean unpackedFromPublishedArchive = false;
+            if (javaDir == null) {
+                javaDir = extractPublishedJavaArchive(manifest, work.resolve("java-source"));
+                unpackedFromPublishedArchive = javaDir != null;
+            }
+            if (javaDir == null) {
+                logger.warn("Skipping Windows MSI: no Java runtime directory was found in {}, and no usable archive/manifest pair exists in {}",
+                        updatesRoot, manifest.getParent());
+                return;
+            }
+            if (!Files.isRegularFile(javaDir.resolve("bin").resolve("javaw.exe"))) {
+                logger.warn("Skipping Windows MSI: {} does not contain bin/javaw.exe", javaDir);
+                return;
+            }
+            if (unpackedFromPublishedArchive) {
+                logger.info("Using Java runtime extracted from published archive {}", manifest);
+            } else {
+                publishJavaArchiveAndManifest(javaDir, manifest);
+            }
+
+            String projectName = safeName(server.config.projectName, "Haswell.Test");
+            if (!projectName.equals("Haswell.Test")) {
+                logger.warn("Skipping Windows MSI: the current Prestarter fork installs Java under C:\\Games\\Haswell.Test, but projectName is {}", projectName);
+                return;
+            }
+            String binaryName = safeName(updates.binaryName, "HaswellTest");
+            Path output = updatesRoot.resolve(binaryName + ".msi");
             Path stagedExe = work.resolve(binaryName + ".exe");
             Path stagedManifest = work.resolve(JAVA_MANIFEST_INSTALLED_NAME);
             Path icon = work.resolve("haswell.ico");
@@ -169,6 +179,114 @@ public final class WindowsMsiBuilder {
             }
         }
         return null;
+    }
+
+    /**
+     * Use the already-published Java archive when LaunchServer has no extracted runtime copy.
+     * The manifest and ZIP are the normal Prestarter update payload under updates/java27.
+     */
+    private static Path extractPublishedJavaArchive(Path manifestPath, Path extractionRoot) throws IOException {
+        if (!Files.isRegularFile(manifestPath)) return null;
+
+        String json = Files.readString(manifestPath, StandardCharsets.UTF_8);
+        String version = jsonString(json, "version");
+        String filename = jsonString(json, "filename");
+        String expectedSha256 = jsonString(json, "sha256");
+        long expectedSize;
+        try {
+            expectedSize = Long.parseLong(jsonNumber(json, "size"));
+        } catch (NumberFormatException e) {
+            throw new IOException("Invalid size in Java manifest " + manifestPath, e);
+        }
+        if (!version.matches("27(?:\\.\\d+)*(?:\\+\\d+)?")) {
+            throw new IOException("Expected Java 27 in manifest " + manifestPath + " but found " + version);
+        }
+        if (!filename.matches("[A-Za-z0-9._+-]+\\.zip") || !expectedSha256.matches("(?i)[0-9a-f]{64}") || expectedSize <= 0) {
+            throw new IOException("Invalid archive metadata in Java manifest " + manifestPath);
+        }
+
+        Path archive = manifestPath.getParent().resolve(filename).normalize();
+        if (!archive.getParent().equals(manifestPath.getParent().normalize()) || !Files.isRegularFile(archive)) {
+            throw new IOException("Java archive named by " + manifestPath + " was not found: " + archive);
+        }
+        if (Files.size(archive) != expectedSize) {
+            throw new IOException("Java archive size does not match manifest: " + archive);
+        }
+        MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IOException("SHA-256 is not available", e);
+        }
+        try (InputStream input = Files.newInputStream(archive)) {
+            byte[] buffer = new byte[64 * 1024];
+            int count;
+            while ((count = input.read(buffer)) >= 0) {
+                if (count > 0) digest.update(buffer, 0, count);
+            }
+        }
+        String actualSha256 = HexFormat.of().formatHex(digest.digest());
+        if (!actualSha256.equalsIgnoreCase(expectedSha256)) {
+            throw new IOException("Java archive SHA-256 does not match manifest: " + archive);
+        }
+
+        Files.createDirectories(extractionRoot);
+        try (ZipInputStream zip = new ZipInputStream(Files.newInputStream(archive))) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                Path destination = extractionRoot.resolve(entry.getName().replace('\\', '/')).normalize();
+                if (!destination.startsWith(extractionRoot.normalize())) {
+                    throw new IOException("Unsafe path in Java archive: " + entry.getName());
+                }
+                if (entry.isDirectory()) {
+                    Files.createDirectories(destination);
+                } else {
+                    Files.createDirectories(destination.getParent());
+                    Files.copy(zip, destination, StandardCopyOption.REPLACE_EXISTING);
+                }
+                zip.closeEntry();
+            }
+        } catch (IOException e) {
+            deleteTree(extractionRoot);
+            throw e;
+        }
+
+        Path extractedRuntime = extractionRoot.resolve("jre");
+        Path releaseFile = extractedRuntime.resolve("release");
+        if (!Files.isRegularFile(releaseFile)) {
+            throw new IOException("Published Java archive does not contain jre/release: " + archive);
+        }
+        Properties release = new Properties();
+        try (InputStream input = Files.newInputStream(releaseFile)) {
+            release.load(input);
+        }
+        String actualVersion = unquote(release.getProperty("JAVA_VERSION", "").trim());
+        String osName = unquote(release.getProperty("OS_NAME", "").trim());
+        String osArch = unquote(release.getProperty("OS_ARCH", "").trim());
+        if (!actualVersion.equals(version) || !osName.equalsIgnoreCase("Windows")
+                || !(osArch.equalsIgnoreCase("x86_64") || osArch.equalsIgnoreCase("amd64"))) {
+            throw new IOException("Java archive metadata mismatch: expected Windows x64 Java " + version
+                    + ", found " + actualVersion + " / " + osName + " / " + osArch);
+        }
+        Path normalizedRuntime = extractionRoot.resolve("jre-" + version.split("\\+", 2)[0] + "-winX64");
+        Files.move(extractedRuntime, normalizedRuntime, StandardCopyOption.REPLACE_EXISTING);
+        String modules = unquote(release.getProperty("MODULES", ""));
+        if (!modules.contains("javafx.controls")) {
+            logger.warn("The published Java runtime {} does not list javafx.controls in its release metadata", normalizedRuntime);
+        }
+        return normalizedRuntime;
+    }
+
+    private static String jsonString(String json, String key) throws IOException {
+        var matcher = Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:\\s*\"([^\"]*)\"").matcher(json);
+        if (!matcher.find()) throw new IOException("Java manifest is missing string field '" + key + "'");
+        return matcher.group(1);
+    }
+
+    private static String jsonNumber(String json, String key) throws IOException {
+        var matcher = Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:\\s*(\\d+)").matcher(json);
+        if (!matcher.find()) throw new IOException("Java manifest is missing numeric field '" + key + "'");
+        return matcher.group(1);
     }
 
     /**
