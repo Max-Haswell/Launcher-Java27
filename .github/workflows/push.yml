@@ -164,7 +164,7 @@ jobs:
         shell: pwsh
         run: |
           if (Test-Path windows-gradle.log) {
-            Get-Content windows-gradle.log | Select-String -Pattern 'error|exception|failed|could not|cannot|unable' -CaseSensitive:$false | Select-Object -Last 40 | ForEach-Object {
+            Get-Content windows-gradle.log | Select-String -Pattern 'FAILED|Caused by:|AssertionError|Exception|Error:|Windows updater|WiX failed' -CaseSensitive:$false | Select-Object -Last 40 | ForEach-Object {
               Write-Host "::error::Gradle: $($_.Line)"
             }
           }

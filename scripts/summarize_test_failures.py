@@ -7,6 +7,7 @@ reports = [
     path for path in Path(".").rglob("TEST-*.xml")
     if "test-results" in path.parts and "test" in path.parts
 ]
+print(f"::notice::Scanning {len(reports)} Gradle JUnit XML result files for failures")
 found = False
 for report_path in reports:
     try:
