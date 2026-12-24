@@ -3,7 +3,10 @@ import re
 import xml.etree.ElementTree as ET
 
 
-reports = Path(".").glob("**/build/test-results/test/TEST-*.xml")
+reports = [
+    path for path in Path(".").rglob("TEST-*.xml")
+    if "test-results" in path.parts and "test" in path.parts
+]
 found = False
 for report_path in reports:
     try:
