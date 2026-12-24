@@ -1,0 +1,23 @@
+from pathlib import Path
+import re
+import xml.etree.ElementTree as ET
+
+
+reports = Path(".").glob("**/build/test-results/test/TEST-*.xml")
+found = False
+for report_path in reports:
+    try:
+        root = ET.parse(report_path).getroot()
+    except (ET.ParseError, OSError) as error:
+        print(f"::warning::Could not read {report_path}: {error}")
+        continue
+    for case in root.iter("testcase"):
+        for failure in (*case.findall("failure"), *case.findall("error")):
+            found = True
+            details = " ".join(part for part in (failure.get("message", ""), failure.text or "") if part)
+            details = re.sub(r"\s+", " ", details).strip()
+            details = details[:2500]
+            print(f"::error::Failed test {case.get('classname')}.{case.get('name')} ({report_path}): {details}")
+
+if not found:
+    print("No JUnit failure details were found in Gradle test-result XML files.")

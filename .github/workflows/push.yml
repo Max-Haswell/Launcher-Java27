@@ -156,7 +156,7 @@ jobs:
       - name: Build and run Windows-aware tests
         shell: pwsh
         run: |
-          & .\gradlew.bat build --stacktrace 2>&1 | Tee-Object -FilePath windows-gradle.log
+          & .\gradlew.bat build --stacktrace --info 2>&1 | Tee-Object -FilePath windows-gradle.log
           $gradleExitCode = $LASTEXITCODE
           exit $gradleExitCode
       - name: Report Windows test failures
@@ -168,18 +168,4 @@ jobs:
               Write-Host "::error::Gradle: $($_.Line)"
             }
           }
-          Get-ChildItem -Path . -Recurse -Filter 'TEST-*.xml' -File -ErrorAction SilentlyContinue | ForEach-Object {
-            try {
-              [xml]$report = Get-Content -Raw $_.FullName
-              foreach ($case in $report.SelectNodes('//testcase[failure or error]')) {
-                $issue = $case.SelectSingleNode('failure | error')
-                $failureMessage = $issue.GetAttribute('message')
-                $detail = (($failureMessage + ' ' + $issue.InnerText -replace '\s+', ' ').Trim())
-                if ($detail.Length -gt 2500) { $detail = $detail.Substring(0, 2500) }
-                $message = "$($_.FullName): $($case.classname).$($case.name): $detail"
-                Write-Host "::error::$message"
-              }
-            } catch {
-              Write-Host "Could not read test report $($_.FullName): $_"
-            }
-          }
+          python scripts/summarize_test_failures.py
