@@ -115,6 +115,29 @@ public final class ClientProfile implements Comparable<ClientProfile>, ProfileFe
         this.moduleConf = moduleConf;
     }
 
+    /**
+     * Deserializes profiles through the mutable builder and then the regular constructor,
+     * rather than having Gson mutate the profile's final fields reflectively.
+     */
+    public static class GsonSerializer implements JsonSerializer<ClientProfile>, JsonDeserializer<ClientProfile> {
+        @Override
+        public ClientProfile deserialize(JsonElement json, Type typeOfT, JsonDeserializationContext context) throws JsonParseException {
+            if (json == null || json.isJsonNull()) {
+                return null;
+            }
+            ClientProfileBuilder builder = context.deserialize(json, ClientProfileBuilder.class);
+            return builder.createClientProfile();
+        }
+
+        @Override
+        public JsonElement serialize(ClientProfile profile, Type typeOfSrc, JsonSerializationContext context) {
+            if (profile == null) {
+                return JsonNull.INSTANCE;
+            }
+            return context.serialize(new ClientProfileBuilder(profile), ClientProfileBuilder.class);
+        }
+    }
+
     public ServerProfile getDefaultServerProfile() {
         for (ServerProfile profile : servers) {
             if (profile.isDefault) return profile;
