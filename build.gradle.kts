@@ -7,6 +7,13 @@ plugins {
 group = "com.gravitlauncher.launcher"
 version = providers.gradleProperty("releaseVersion").orElse("1").get()
 
+val myVersion = version
+val mirrorHelperPatchTask = tasks.register<Exec>("applyMirrorHelperPreflight") {
+    workingDir = rootDir
+    val python = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) "python" else "python3"
+    commandLine(python, "scripts/apply_mirrorhelper_preflight.py")
+}
+
 // Keep every Java project, including the nested LauncherModules subprojects,
 // on the same bytecode/API baseline. The projects-evaluated hook intentionally
 // overrides legacy per-module Java 21 settings in the upstream module scripts.
@@ -23,9 +30,11 @@ gradle.projectsEvaluated {
             }
         }
     }
+    project(":modules:MirrorHelper_module").tasks.named("compileJava").configure {
+        dependsOn(mirrorHelperPatchTask)
+    }
 }
 
-val myVersion = version
 subprojects {
     apply(plugin = "java")
     apply(plugin = "java-library")

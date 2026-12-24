@@ -62,9 +62,6 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Apply MirrorHelper preflight checks
-        run: python3 scripts/apply_mirrorhelper_preflight.py
-
       - name: Build with Gradle
         run: ./gradlew -PreleaseVersion=${{ env.RELEASE_VERSION }} build
 
@@ -154,8 +151,6 @@ jobs:
           Push-Location components/launchserver
           wix extension add WixToolset.Util.wixext/4.0.5
           Pop-Location
-      - name: Apply MirrorHelper preflight checks
-        run: python scripts/apply_mirrorhelper_preflight.py
       - name: Build and run Windows-aware tests
         shell: pwsh
         run: |
@@ -166,9 +161,7 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          if (Test-Path windows-gradle.log) {
-            Get-Content windows-gradle.log | Select-String -Pattern 'FAILED|Caused by:|AssertionError|Exception|Error:|Windows updater|WiX failed' -CaseSensitive:$false | Select-Object -Last 40 | ForEach-Object {
-              Write-Host "::error::Gradle: $($_.Line)"
-            }
-          }
+          # Only JUnit XML failure/error nodes produce annotations. Gradle logs are
+          # intentionally not grep-parsed because normal exceptions and compiler
+          # diagnostics can occur in successful builds.
           python scripts/summarize_test_failures.py
