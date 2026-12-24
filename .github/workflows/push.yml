@@ -150,4 +150,20 @@ jobs:
       - name: Apply MirrorHelper preflight checks
         run: git -C modules apply ../patches/MirrorHelper-preflight.patch
       - name: Build and run Windows-aware tests
-        run: .\gradlew.bat build
+        run: .\gradlew.bat build --stacktrace
+      - name: Report Windows test failures
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path . -Recurse -Filter 'TEST-*.xml' -File -ErrorAction SilentlyContinue | ForEach-Object {
+            try {
+              [xml]$report = Get-Content -Raw $_.FullName
+              foreach ($case in $report.SelectNodes('//testcase[failure or error]')) {
+                $issue = $case.SelectSingleNode('failure | error')
+                $message = "$($_.FullName): $($case.classname).$($case.name): $($issue.message)"
+                Write-Host "::error::$message"
+              }
+            } catch {
+              Write-Host "Could not read test report $($_.FullName): $_"
+            }
+          }
