@@ -121,14 +121,17 @@ public class LauncherUpdater {
                         Copy-Item -LiteralPath $UpdateFile -Destination $stagedFile -Force
                         Move-Item -LiteralPath $stagedFile -Destination $LauncherFile -Force
                         Write-UpdateLog 'Executable replaced; starting updated launcher'
-                        Start-Process -FilePath $LauncherFile -WorkingDirectory (Split-Path -LiteralPath $LauncherFile -Parent)
+                        $startInfo = [System.Diagnostics.ProcessStartInfo]::new($LauncherFile)
+                        $startInfo.WorkingDirectory = [System.IO.Path]::GetDirectoryName($LauncherFile)
+                        $startInfo.UseShellExecute = $true
+                        [void][System.Diagnostics.Process]::Start($startInfo)
                         Remove-Item -LiteralPath $UpdateFile -Force -ErrorAction SilentlyContinue
                         Remove-Item -LiteralPath $ScriptFile -Force -ErrorAction SilentlyContinue
                         Write-UpdateLog 'Updated launcher started successfully'
                         exit 0
                     } catch {
                         $lastError = $_
-                        Write-UpdateLog "Attempt failed: $lastError"
+                        Write-UpdateLog "Attempt failed at $($_.InvocationInfo.Line): $($_.Exception.Message)"
                         Remove-Item -LiteralPath $stagedFile -Force -ErrorAction SilentlyContinue
                         Start-Sleep -Milliseconds 500
                     }

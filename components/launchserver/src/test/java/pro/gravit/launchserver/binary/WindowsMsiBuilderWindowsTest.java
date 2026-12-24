@@ -45,7 +45,7 @@ class WindowsMsiBuilderWindowsTest {
         }
 
         Files.writeString(wixSource, WindowsMsiBuilder.makeWixSource("Haswell.Test", "HaswellTest", "1.0.0",
-                UUID.randomUUID().toString(), icon, executable, manifest, javaHome));
+                "{" + UUID.randomUUID() + "}", icon, executable, manifest, javaHome));
         Path wixLog = tempDirectory.resolve("wix-build.log");
         Process wix = new ProcessBuilder("wix", "build", wixSource.toString(), "-arch", "x64", "-ext",
                 "WixToolset.Util.wixext", "-o", msi.toString()).redirectErrorStream(true)
