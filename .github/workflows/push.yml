@@ -173,7 +173,9 @@ jobs:
               [xml]$report = Get-Content -Raw $_.FullName
               foreach ($case in $report.SelectNodes('//testcase[failure or error]')) {
                 $issue = $case.SelectSingleNode('failure | error')
-                $message = "$($_.FullName): $($case.classname).$($case.name): $($issue.message)"
+                $detail = (($issue.InnerText -replace '\s+', ' ').Trim())
+                if ($detail.Length -gt 2500) { $detail = $detail.Substring(0, 2500) }
+                $message = "$($_.FullName): $($case.classname).$($case.name): $($issue.message) $detail"
                 Write-Host "::error::$message"
               }
             } catch {
