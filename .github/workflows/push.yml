@@ -151,6 +151,9 @@ jobs:
           $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
           "PATH=$env:PATH" | Out-File -FilePath $env:GITHUB_ENV -Append
           wix extension add WixToolset.Util.wixext/4.0.5
+          Push-Location components/launchserver
+          wix extension add WixToolset.Util.wixext/4.0.5
+          Pop-Location
       - name: Apply MirrorHelper preflight checks
         run: python scripts/apply_mirrorhelper_preflight.py
       - name: Build and run Windows-aware tests
