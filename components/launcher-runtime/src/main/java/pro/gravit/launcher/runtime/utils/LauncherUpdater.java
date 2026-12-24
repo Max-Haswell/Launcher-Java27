@@ -90,7 +90,6 @@ public class LauncherUpdater {
                     "-LauncherFile", launcherPath.toAbsolutePath().toString(),
                     "-ScriptFile", script.toAbsolutePath().toString(),
                     "-LogFile", log.toAbsolutePath().toString())
-                    .redirectInput(ProcessBuilder.Redirect.DISCARD)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .redirectError(ProcessBuilder.Redirect.DISCARD)
                     .start();
