@@ -145,8 +145,6 @@ public class LauncherBackendImpl implements LauncherBackendAPI, TextureUploadExt
                 } catch (Exception e) {
                     throw new RuntimeException(e);
                 }
-                callback.onShutdown();
-                shutdown();
                 Runtime.getRuntime().addShutdownHook(new Thread(() -> {
                     try {
                         CoreFeatureAPI.UpdateVariant updateVariant = LauncherRequest.getUpdateVariant();
@@ -166,6 +164,9 @@ public class LauncherBackendImpl implements LauncherBackendAPI, TextureUploadExt
                         logger.error("Could not apply launcher update during shutdown", e);
                     }
                 }, "Launcher update"));
+                logger.info("Required launcher update to {} is ready; shutting down to apply it", updatesInfo.version());
+                shutdown();
+                callback.onShutdown();
             }
             if(backendSettings.authId != null) {
                 for(var e : authMethods) {

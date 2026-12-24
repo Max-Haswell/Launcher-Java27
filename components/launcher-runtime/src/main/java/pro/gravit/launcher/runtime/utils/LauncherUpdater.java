@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import pro.gravit.launcher.core.LauncherInject;
 import pro.gravit.launcher.base.request.update.LauncherRequest;
 import pro.gravit.utils.helper.IOHelper;
+import pro.gravit.utils.Version;
 import pro.gravit.utils.helper.SecurityHelper;
 
 import javax.net.ssl.HttpsURLConnection;
@@ -74,47 +75,67 @@ public class LauncherUpdater {
      * Delegate replacement and restart to PowerShell instead of writing from a shutdown hook.
      */
     public static void updateWindowsExecutableAfterExit(Path updateFile) throws IOException {
-        Path launcherPath = getLauncherPath();
+        updateWindowsExecutableAfterExit(updateFile, getLauncherPath(), ProcessHandle.current().pid());
+    }
+
+    static void updateWindowsExecutableAfterExit(Path updateFile, Path launcherPath, long launcherPid) throws IOException {
         Path script = Files.createTempFile("launcher-update-", ".ps1");
-        String scriptContent = """
-                param([long]$LauncherPid, [string]$UpdateFile, [string]$LauncherFile, [string]$ScriptFile)
-                $ErrorActionPreference = 'Stop'
-                try { Wait-Process -Id $LauncherPid -ErrorAction SilentlyContinue } catch {}
-                $stagedFile = "$LauncherFile.update"
-                $lastError = $null
-                for ($attempt = 0; $attempt -lt 120; $attempt++) {
-                    try {
-                        Copy-Item -LiteralPath $UpdateFile -Destination $stagedFile -Force
-                        Move-Item -LiteralPath $stagedFile -Destination $LauncherFile -Force
-                        Start-Process -FilePath $LauncherFile -WorkingDirectory (Split-Path -LiteralPath $LauncherFile -Parent)
-                        Remove-Item -LiteralPath $UpdateFile -Force -ErrorAction SilentlyContinue
-                        Remove-Item -LiteralPath $ScriptFile -Force -ErrorAction SilentlyContinue
-                        exit 0
-                    } catch {
-                        $lastError = $_
-                        Remove-Item -LiteralPath $stagedFile -Force -ErrorAction SilentlyContinue
-                        Start-Sleep -Milliseconds 500
-                    }
-                }
-                $lastError | Out-File -FilePath (Join-Path $env:TEMP 'Launcher-update-error.log') -Encoding utf8
-                """;
-        Files.writeString(script, scriptContent, StandardCharsets.UTF_8);
+        Path log = Path.of(System.getProperty("java.io.tmpdir"), "Launcher-update-" + launcherPid + ".log");
+        Files.writeString(script, windowsUpdateScript(), StandardCharsets.UTF_8);
         try {
             new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                     "-WindowStyle", "Hidden", "-File", script.toAbsolutePath().toString(),
-                    "-LauncherPid", Long.toString(ProcessHandle.current().pid()),
+                    "-LauncherPid", Long.toString(launcherPid),
                     "-UpdateFile", updateFile.toAbsolutePath().toString(),
                     "-LauncherFile", launcherPath.toAbsolutePath().toString(),
-                    "-ScriptFile", script.toAbsolutePath().toString())
+                    "-ScriptFile", script.toAbsolutePath().toString(),
+                    "-LogFile", log.toAbsolutePath().toString())
                     .redirectInput(ProcessBuilder.Redirect.DISCARD)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .redirectError(ProcessBuilder.Redirect.DISCARD)
                     .start();
-            logger.info("Scheduled Windows launcher update; helper will replace {} after this process exits", launcherPath);
+            logger.info("Launcher updater {} (build #{}) started for {}; diagnostic log: {}",
+                    Version.getVersion().getVersionString(), Version.BUILD, launcherPath, log);
         } catch (IOException e) {
             Files.deleteIfExists(script);
             throw new IOException("Could not start the Windows update helper", e);
         }
+    }
+
+    static String windowsUpdateScript() {
+        return """
+                param([long]$LauncherPid, [string]$UpdateFile, [string]$LauncherFile, [string]$ScriptFile, [string]$LogFile)
+                $ErrorActionPreference = 'Stop'
+                function Write-UpdateLog([string]$Message) {
+                    Add-Content -LiteralPath $LogFile -Value ((Get-Date -Format o) + ' ' + $Message) -Encoding UTF8
+                }
+                Write-UpdateLog "Helper started; waiting for launcher PID $LauncherPid"
+                if ($LauncherPid -gt 0) {
+                    try { Wait-Process -Id $LauncherPid -ErrorAction SilentlyContinue } catch {}
+                }
+                Write-UpdateLog 'Launcher process has exited'
+                $stagedFile = $LauncherFile + '.update'
+                $lastError = $null
+                for ($attempt = 0; $attempt -lt 120; $attempt++) {
+                    try {
+                        Write-UpdateLog "Replacement attempt $attempt"
+                        Copy-Item -LiteralPath $UpdateFile -Destination $stagedFile -Force
+                        Move-Item -LiteralPath $stagedFile -Destination $LauncherFile -Force
+                        Write-UpdateLog 'Executable replaced; starting updated launcher'
+                        Start-Process -FilePath $LauncherFile -WorkingDirectory (Split-Path -LiteralPath $LauncherFile -Parent)
+                        Remove-Item -LiteralPath $UpdateFile -Force -ErrorAction SilentlyContinue
+                        Remove-Item -LiteralPath $ScriptFile -Force -ErrorAction SilentlyContinue
+                        Write-UpdateLog 'Updated launcher started successfully'
+                        exit 0
+                    } catch {
+                        $lastError = $_
+                        Write-UpdateLog "Attempt failed: $lastError"
+                        Remove-Item -LiteralPath $stagedFile -Force -ErrorAction SilentlyContinue
+                        Start-Sleep -Milliseconds 500
+                    }
+                }
+                Write-UpdateLog "Update failed after retries: $lastError"
+                """;
     }
 
     public static void restart() {

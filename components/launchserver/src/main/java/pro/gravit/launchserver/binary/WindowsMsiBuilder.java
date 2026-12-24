@@ -145,10 +145,66 @@ public final class WindowsMsiBuilder {
             if (!Files.isRegularFile(output) || Files.size(output) == 0) {
                 throw new IOException("WiX completed without creating " + output);
             }
-            logger.info("Windows installer created at {} (EXE + Java 27 + SHA-256 manifest; standalone JAR excluded)", output);
+            Path validationLog = output.resolveSibling(output.getFileName() + ".validation.log");
+            try {
+                validateMsiPayload(output, binaryName + ".exe", work.resolve("msi-validation"), validationLog);
+            } catch (IOException e) {
+                Files.deleteIfExists(output);
+                throw e;
+            }
+            logger.info("Windows installer created and validated at {} (EXE + Java 27 + SHA-256 manifest; standalone JAR excluded)", output);
         } finally {
             deleteTree(work);
         }
+    }
+
+    static void validateMsiPayload(Path msi, String expectedLauncher, Path validationDir, Path log) throws IOException {
+        Files.createDirectories(validationDir);
+        Files.createDirectories(log.toAbsolutePath().getParent());
+        Path extracted = validationDir.resolve("admin-image");
+        Files.createDirectories(extracted);
+        List<String> command = List.of("msiexec.exe", "/a", msi.toAbsolutePath().toString(), "/qn",
+                "TARGETDIR=" + extracted.toAbsolutePath(), "/l*v", log.toAbsolutePath().toString());
+        Process process;
+        try {
+            process = new ProcessBuilder(command).redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        } catch (IOException e) {
+            throw new IOException("Could not validate MSI payload; ensure Windows Installer (msiexec.exe) is available. MSI: " + msi, e);
+        }
+        try {
+            int exitCode = process.waitFor();
+            if (exitCode != 0) {
+                throw new IOException("MSI administrative extraction failed with exit code " + exitCode
+                        + ". See validation log: " + log);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            process.destroyForcibly();
+            throw new IOException("Interrupted while validating MSI payload. See validation log: " + log, e);
+        }
+
+        boolean hasLauncher = false;
+        boolean hasManifest = false;
+        boolean hasJavaw = false;
+        boolean hasJvm = false;
+        try (Stream<Path> files = Files.walk(extracted)) {
+            for (Path file : files.filter(Files::isRegularFile).toList()) {
+                Path relative = extracted.relativize(file);
+                String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
+                String path = relative.toString().replace('\\', '/').toLowerCase(Locale.ROOT);
+                if (name.equals(expectedLauncher.toLowerCase(Locale.ROOT))) hasLauncher = true;
+                if (name.equals(JAVA_MANIFEST_INSTALLED_NAME)) hasManifest = true;
+                if (path.endsWith("/bin/javaw.exe")) hasJavaw = true;
+                if (path.endsWith("/bin/server/jvm.dll")) hasJvm = true;
+            }
+        }
+        if (!hasLauncher || !hasManifest || !hasJavaw || !hasJvm) {
+            throw new IOException("MSI payload is incomplete (launcher EXE=" + hasLauncher + ", Java manifest=" + hasManifest
+                    + ", Java bin/javaw.exe=" + hasJavaw + ", Java bin/server/jvm.dll=" + hasJvm
+                    + "). See validation log: " + log);
+        }
+        logger.info("Validated MSI payload: launcher EXE, Java runtime and manifest are present; log: {}", log);
     }
 
     private static Path findJavaDirectory(LaunchServer server, Path updatesRoot) throws IOException {
@@ -380,7 +436,7 @@ public final class WindowsMsiBuilder {
         return value;
     }
 
-    private static String makeWixSource(String projectName, String binaryName, String version, String upgradeCode,
+    static String makeWixSource(String projectName, String binaryName, String version, String upgradeCode,
                                        Path icon, Path exe, Path manifest, Path javaDir) throws IOException {
         List<String> componentRefs = new ArrayList<>();
         StringBuilder components = new StringBuilder();
