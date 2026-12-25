@@ -87,6 +87,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import os
+          import re
           import subprocess
           from pathlib import Path
 
@@ -98,18 +99,40 @@ jobs:
           archive = f"LaunchServerBuild-v{version}.zip"
           checksum = subprocess.check_output(["sha256sum", f"artifacts/{archive}"], text=True).split()[0]
           revision_range = f"{previous}..{commit}" if previous else commit
-          history_args = ["git", "log", "--no-merges", "--format=%s%x09%h"]
+          history_args = ["git", "log", "--no-merges", "--format=%h%x1f%s%x1f%b%x1e"]
           if not previous:
               history_args.extend(["-n", "20"])
           history = subprocess.check_output([*history_args, revision_range], text=True)
 
           rows = []
-          for line in history.splitlines():
-              subject, short_hash = line.split("\t", 1)
-              subject = subject.replace("|", "\\|").replace("\n", " ").strip()
-              rows.append(f"| {len(rows) + 1} | {subject} | [{short_hash}](https://github.com/{repository}/commit/{short_hash}) |")
+          for record in history.split("\x1e"):
+              record = record.strip("\n")
+              if not record:
+                  continue
+              short_hash, subject, message = record.split("\x1f", 2)
+              note = re.search(r"(?m)^Release-Note-RU:\s*(.+)$", message)
+              if note:
+                  description = note.group(1).strip()
+              elif re.search(r"[А-Яа-яЁё]", subject) and not re.search(r"[A-Za-z]", subject):
+                  description = subject.strip()
+              else:
+                  normalized = subject.lower()
+                  if re.match(r"^\s*(\[ci\]|ci[:\]])", normalized) or normalized.startswith(("build", "workflow")):
+                      description = "Улучшения сборки и автоматизации"
+                  elif normalized.startswith(("fix", "bug", "hotfix")):
+                      description = "Исправления ошибок и повышение надёжности"
+                  elif normalized.startswith(("feat", "feature")):
+                      description = "Добавление новых возможностей"
+                  elif normalized.startswith(("docs", "documentation")):
+                      description = "Обновление документации"
+                  elif normalized.startswith(("refactor", "perf")):
+                      description = "Рефакторинг и оптимизация кода"
+                  else:
+                      description = "Обновления и улучшения проекта"
+              description = description.replace("|", "\\|").replace("\n", " ").strip()
+              rows.append(f"| {len(rows) + 1} | {description} | [{short_hash}](https://github.com/{repository}/commit/{short_hash}) |")
           if not rows:
-              rows.append("| 1 | Release build | — |")
+              rows.append("| 1 | Технический выпуск сборки | — |")
 
           body = [
               "## Внесённые изменения",
