@@ -62,6 +62,9 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Apply MirrorHelper submodule patches
+        run: python3 scripts/apply_mirrorhelper_preflight.py
+
       - name: Build with Gradle
         run: ./gradlew -PreleaseVersion=${{ env.RELEASE_VERSION }} build
 
