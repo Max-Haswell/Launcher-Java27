@@ -21,7 +21,16 @@ public class ServerAgent {
     private static final Logger logger =
             LoggerFactory.getLogger(ServerAgent.class);
 
-    public static final Boolean isAutoloadLibraries = Boolean.getBoolean(System.getProperty("serverwrapper,agentlibrariesload", "false"));
+    private static final String AUTOLOAD_LIBRARIES_PROPERTY = "serverwrapper.agentlibrariesload";
+    private static final String LEGACY_AUTOLOAD_LIBRARIES_PROPERTY = "serverwrapper,agentlibrariesload";
+    public static final boolean isAutoloadLibraries = isAutoloadLibrariesEnabled(
+            System.getProperty(AUTOLOAD_LIBRARIES_PROPERTY),
+            System.getProperty(LEGACY_AUTOLOAD_LIBRARIES_PROPERTY));
+
+    static boolean isAutoloadLibrariesEnabled(String propertyValue, String legacyPropertyValue) {
+        String value = propertyValue != null ? propertyValue : legacyPropertyValue;
+        return Boolean.parseBoolean(value);
+    }
     public static Instrumentation inst = null;
     private static boolean isAgentStarted = false;
 

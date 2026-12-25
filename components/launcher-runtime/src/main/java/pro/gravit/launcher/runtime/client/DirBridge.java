@@ -55,13 +55,20 @@ public class DirBridge {
         IOHelper.move(oldUpdates, dirUpdates);
     }
 
+    static boolean isSystemPropertyEnabled(String property, boolean defaultValue) {
+        return Boolean.parseBoolean(System.getProperty(property, Boolean.toString(defaultValue)));
+    }
+
     public static Path getAppDataDir() throws IOException {
-        boolean isCustomDir = Boolean.getBoolean(System.getProperty(USE_CUSTOMDIR_PROPERTY, "false"));
-        if (isCustomDir) {
-            return Paths.get(System.getProperty(CUSTOMDIR_PROPERTY));
+        if (isSystemPropertyEnabled(USE_CUSTOMDIR_PROPERTY, false)) {
+            String customDir = System.getProperty(CUSTOMDIR_PROPERTY);
+            if (customDir == null || customDir.isBlank()) {
+                throw new IOException(USE_CUSTOMDIR_PROPERTY + " is enabled but " + CUSTOMDIR_PROPERTY + " is not set");
+            }
+            return Paths.get(customDir);
         }
         if (JVMHelper.OS_TYPE == JVMHelper.OS.LINUX) {
-            boolean isOpt = Boolean.getBoolean(System.getProperty(USE_OPTDIR_PROPERTY, "false"));
+            boolean isOpt = isSystemPropertyEnabled(USE_OPTDIR_PROPERTY, false);
             if (isOpt) {
                 Path opt = Paths.get("/").resolve("opt");
                 if (!IOHelper.isDir(opt)) Files.createDirectories(opt);
