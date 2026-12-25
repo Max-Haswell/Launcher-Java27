@@ -5,20 +5,20 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class DirBridgeTest {
+class SystemPropertyHelperTest {
     @Test
-    void readsBooleanSystemPropertyValueRatherThanUsingItAsAnotherPropertyName() {
-        String property = "launcher.test.dirbridge.boolean";
+    void readsBooleanSystemPropertyValueAndHonorsDefault() {
+        String property = "launcher.test.boolean.property";
         String previous = System.getProperty(property);
         try {
             System.clearProperty(property);
-            assertFalse(DirBridge.isSystemPropertyEnabled(property, false));
-            assertTrue(DirBridge.isSystemPropertyEnabled(property, true));
+            assertFalse(SystemPropertyHelper.getBoolean(property, false));
+            assertTrue(SystemPropertyHelper.getBoolean(property, true));
 
             System.setProperty(property, "true");
-            assertTrue(DirBridge.isSystemPropertyEnabled(property, false));
+            assertTrue(SystemPropertyHelper.getBoolean(property, false));
             System.setProperty(property, "false");
-            assertFalse(DirBridge.isSystemPropertyEnabled(property, true));
+            assertFalse(SystemPropertyHelper.getBoolean(property, true));
         } finally {
             if (previous == null) System.clearProperty(property);
             else System.setProperty(property, previous);

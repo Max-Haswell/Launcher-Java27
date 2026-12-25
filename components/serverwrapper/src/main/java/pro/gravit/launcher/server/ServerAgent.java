@@ -23,7 +23,7 @@ public class ServerAgent {
 
     private static final String AUTOLOAD_LIBRARIES_PROPERTY = "serverwrapper.agentlibrariesload";
     private static final String LEGACY_AUTOLOAD_LIBRARIES_PROPERTY = "serverwrapper,agentlibrariesload";
-    public static final boolean isAutoloadLibraries = isAutoloadLibrariesEnabled(
+    public static final Boolean isAutoloadLibraries = isAutoloadLibrariesEnabled(
             System.getProperty(AUTOLOAD_LIBRARIES_PROPERTY),
             System.getProperty(LEGACY_AUTOLOAD_LIBRARIES_PROPERTY));
 
