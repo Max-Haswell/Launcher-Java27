@@ -8,6 +8,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -66,6 +69,7 @@ class LauncherUpdaterWindowsTest {
                         && MessageDigest.isEqual(updatedDigest, MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(launcher)))
                         && Files.exists(helperLog)
                         && Files.readString(helperLog, StandardCharsets.UTF_8).contains("Updated launcher started successfully")) {
+                    waitForUpdaterProcessesToExit(Files.readString(helperLog, StandardCharsets.UTF_8));
                     return;
                 }
                 Thread.sleep(100);
@@ -84,6 +88,25 @@ class LauncherUpdaterWindowsTest {
         assertTrue(script.contains("Replacement attempt"));
         assertTrue(script.contains("Launcher process has exited"));
         assertTrue(script.contains("Updated launcher started successfully"));
+    }
+
+    private static void waitForUpdaterProcessesToExit(String log) throws Exception {
+        Matcher helper = Pattern.compile("Helper PID (\\d+)").matcher(log);
+        Matcher updatedLauncher = Pattern.compile("Updated launcher started successfully; PID (\\d+)").matcher(log);
+        assertTrue(helper.find(), "Updater helper PID was not written to its log");
+        assertTrue(updatedLauncher.find(), "Updated launcher PID was not written to its log");
+        waitForProcessExit(Long.parseLong(updatedLauncher.group(1)));
+        waitForProcessExit(Long.parseLong(helper.group(1)));
+    }
+
+    private static void waitForProcessExit(long pid) throws Exception {
+        ProcessHandle.of(pid).filter(ProcessHandle::isAlive).ifPresent(process -> {
+            try {
+                process.onExit().get(10, TimeUnit.SECONDS);
+            } catch (Exception e) {
+                throw new RuntimeException("Updater process " + pid + " did not exit before test cleanup", e);
+            }
+        });
     }
 
     private void compileWindowsExe(Path output, String source) throws Exception {

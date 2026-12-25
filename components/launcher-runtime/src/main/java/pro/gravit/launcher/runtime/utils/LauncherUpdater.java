@@ -108,7 +108,7 @@ public class LauncherUpdater {
                 function Write-UpdateLog([string]$Message) {
                     Add-Content -LiteralPath $LogFile -Value ((Get-Date -Format o) + ' ' + $Message) -Encoding UTF8
                 }
-                Write-UpdateLog "Helper started; waiting for launcher PID $LauncherPid"
+                Write-UpdateLog "Helper PID $PID started; waiting for launcher PID $LauncherPid"
                 if ($LauncherPid -gt 0) {
                     try { Wait-Process -Id $LauncherPid -ErrorAction SilentlyContinue } catch {}
                 }
@@ -124,10 +124,10 @@ public class LauncherUpdater {
                         $startInfo = [System.Diagnostics.ProcessStartInfo]::new($LauncherFile)
                         $startInfo.WorkingDirectory = [System.IO.Path]::GetDirectoryName($LauncherFile)
                         $startInfo.UseShellExecute = $true
-                        [void][System.Diagnostics.Process]::Start($startInfo)
+                        $updatedProcess = [System.Diagnostics.Process]::Start($startInfo)
                         Remove-Item -LiteralPath $UpdateFile -Force -ErrorAction SilentlyContinue
                         Remove-Item -LiteralPath $ScriptFile -Force -ErrorAction SilentlyContinue
-                        Write-UpdateLog 'Updated launcher started successfully'
+                        Write-UpdateLog "Updated launcher started successfully; PID $($updatedProcess.Id)"
                         exit 0
                     } catch {
                         $lastError = $_
