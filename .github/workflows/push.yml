@@ -85,25 +85,54 @@ jobs:
           PREVIOUS_TAG: ${{ env.PREVIOUS_TAG }}
           RELEASE_TAG: ${{ env.RELEASE_TAG }}
         run: |
-          archive="LaunchServerBuild-v${RELEASE_VERSION}.zip"
-          checksum=$(sha256sum "artifacts/${archive}" | awk '{print $1}')
-          {
-            echo "## What's Changed"
-            if [ -n "$PREVIOUS_TAG" ]; then
-              git log --no-merges --pretty=format:'- %s%n' "$PREVIOUS_TAG..$GITHUB_SHA"
-            else
-              git log -n 20 --no-merges --pretty=format:'- %s%n' "$GITHUB_SHA"
-            fi
-            echo
-            echo
-            if [ -n "$PREVIOUS_TAG" ]; then
-              echo "**Full Changelog**: [${PREVIOUS_TAG}...${RELEASE_TAG}](https://github.com/${GITHUB_REPOSITORY}/compare/${PREVIOUS_TAG}...${RELEASE_TAG})"
-            fi
-            echo
-            echo "### Assets"
-            printf -- '- `%s`\n' "$archive"
-            printf '  - SHA-256: `%s`\n' "$checksum"
-          } > artifacts/RELEASE_NOTES.md
+          python3 - <<'PY'
+          import os
+          import subprocess
+          from pathlib import Path
+
+          repository = os.environ["GITHUB_REPOSITORY"]
+          commit = os.environ["GITHUB_SHA"]
+          version = os.environ["RELEASE_VERSION"]
+          tag = os.environ["RELEASE_TAG"]
+          previous = os.environ.get("PREVIOUS_TAG", "")
+          archive = f"LaunchServerBuild-v{version}.zip"
+          checksum = subprocess.check_output(["sha256sum", f"artifacts/{archive}"], text=True).split()[0]
+          revision_range = f"{previous}..{commit}" if previous else commit
+          history_args = ["git", "log", "--no-merges", "--format=%s%x09%h"]
+          if not previous:
+              history_args.extend(["-n", "20"])
+          history = subprocess.check_output([*history_args, revision_range], text=True)
+
+          rows = []
+          for line in history.splitlines():
+              subject, short_hash = line.split("\t", 1)
+              subject = subject.replace("|", "\\|").replace("\n", " ").strip()
+              rows.append(f"| {len(rows) + 1} | {subject} | [{short_hash}](https://github.com/{repository}/commit/{short_hash}) |")
+          if not rows:
+              rows.append("| 1 | Release build | — |")
+
+          body = [
+              "## Внесённые изменения",
+              "",
+              "| № | Описание изменения | Коммит |",
+              "|---:|---|---|",
+              *rows,
+              "",
+              "## Установка",
+              "",
+              f"1. Скачайте архив `{archive}` из раздела файлов релиза.",
+              "2. Распакуйте его в каталог установки LaunchServer.",
+              "3. При обновлении остановите сервер и заранее сохраните резервную копию конфигурации и пользовательских данных.",
+              "",
+              "## Файлы релиза",
+              "",
+              f"- `{archive}`",
+              f"  - SHA-256: `{checksum}`",
+          ]
+          if previous:
+              body.extend(["", f"**Полный список изменений:** [{previous}...{tag}](https://github.com/{repository}/compare/{previous}...{tag})"])
+          Path("artifacts/RELEASE_NOTES.md").write_text("\n".join(body) + "\n", encoding="utf-8")
+          PY
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
