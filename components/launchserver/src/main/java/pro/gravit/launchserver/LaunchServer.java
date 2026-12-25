@@ -7,6 +7,7 @@ import pro.gravit.launcher.base.profiles.ClientProfile;
 import pro.gravit.launcher.core.api.features.CoreFeatureAPI;
 import pro.gravit.launchserver.auth.AuthProviderPair;
 import pro.gravit.launchserver.auth.core.RejectAuthCoreProvider;
+import pro.gravit.launchserver.auth.profiles.LocalProfilesProvider;
 import pro.gravit.launchserver.auth.updates.UpdatesProvider;
 import pro.gravit.launchserver.binary.JARLauncherBinary;
 import pro.gravit.launchserver.binary.LauncherBinary;
@@ -395,9 +396,21 @@ public final class LaunchServer implements Runnable, AutoCloseable, Reconfigurab
             //modulesManager.fullInitializedLaunchServer(this);
             modulesManager.invokeEvent(new LaunchServerFullInitEvent(this));
             logger.info("LaunchServer started");
+            syncLocalProfilesAfterStartup();
         } catch (Throwable e) {
             logger.error("LaunchServer startup failed", e);
             JVMHelper.RUNTIME.exit(-1);
+        }
+    }
+
+    private void syncLocalProfilesAfterStartup() {
+        if (env == LaunchServerEnv.TEST || !(config.profilesProvider instanceof LocalProfilesProvider provider)) return;
+        logger.info("Synchronizing local profiles and updates once after startup");
+        try {
+            provider.syncAll();
+            logger.info("Profiles and updates synced");
+        } catch (IOException e) {
+            logger.error("Automatic startup sync failed; run 'sync' after resolving the cause", e);
         }
     }
 
