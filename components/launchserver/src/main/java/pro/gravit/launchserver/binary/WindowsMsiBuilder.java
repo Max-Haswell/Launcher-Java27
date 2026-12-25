@@ -146,16 +146,32 @@ public final class WindowsMsiBuilder {
                 throw new IOException("WiX completed without creating " + output);
             }
             Path validationLog = output.resolveSibling(output.getFileName() + ".validation.log");
+            Path validationDir = null;
             try {
-                validateMsiPayload(output, binaryName + ".exe", work.resolve("msi-validation"), validationLog);
+                validationDir = createMsiValidationDirectory();
+                validateMsiPayload(output, binaryName + ".exe", validationDir, validationLog);
             } catch (IOException e) {
                 Files.deleteIfExists(output);
                 throw e;
+            } finally {
+                if (validationDir != null) deleteTree(validationDir);
             }
             logger.info("Windows installer created and validated at {} (EXE + Java 27 + SHA-256 manifest; standalone JAR excluded)", output);
         } finally {
             deleteTree(work);
         }
+    }
+
+    static Path createMsiValidationDirectory() throws IOException {
+        Path validationDir = Files.createTempDirectory("msi-val-");
+        Path representativeRuntimeFile = validationDir.resolve(Path.of("admin-image", "Games", "Haswell.Test", "updates",
+                "jre-27.0.1.1-winX64", "bin", "api-ms-win-core-processenvironment-l1-1-0.dll"));
+        if (representativeRuntimeFile.toAbsolutePath().toString().length() >= 260) {
+            deleteTree(validationDir);
+            throw new IOException("Windows MSI validation temp path is too long (" + representativeRuntimeFile.toAbsolutePath().toString().length()
+                    + " characters). Set java.io.tmpdir to a shorter writable directory.");
+        }
+        return validationDir;
     }
 
     static void validateMsiPayload(Path msi, String expectedLauncher, Path validationDir, Path log) throws IOException {

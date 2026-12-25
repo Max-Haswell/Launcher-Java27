@@ -3,6 +3,7 @@ package pro.gravit.launchserver.binary;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -63,30 +64,41 @@ class WindowsMsiBuilderWindowsTest {
         assertEquals(0, wix.exitValue(), "WiX failed: " + Files.readString(wixLog));
         assertTrue(Files.isRegularFile(msi) && Files.size(msi) > 0, "WiX did not create the MSI");
 
-        Path extraction = tempDirectory.resolve("extract");
-        WindowsMsiBuilder.validateMsiPayload(msi, "HaswellTest.exe", extraction,
-                tempDirectory.resolve("msi-validation.log"));
-        Path extractedRoot = extraction.resolve("admin-image");
-        Path extractedLauncher;
-        try (var files = Files.walk(extractedRoot)) {
-            extractedLauncher = files.filter(Files::isRegularFile)
-                    .filter(path -> path.getFileName().toString().equalsIgnoreCase("HaswellTest.exe"))
-                    .findFirst().orElseThrow(() -> new AssertionError("Extracted MSI launcher EXE is missing"));
-        }
-        Path launcherMarker = tempDirectory.resolve("launcher-smoke.txt");
-        runAndRequireSuccess(new ProcessBuilder(extractedLauncher.toString(), "--smoke", launcherMarker.toString()),
-                Duration.ofSeconds(20), "extracted launcher smoke run");
-        assertEquals("launcher-smoke-ok", Files.readString(launcherMarker, StandardCharsets.UTF_8));
+        Path extraction = WindowsMsiBuilder.createMsiValidationDirectory();
+        try {
+            WindowsMsiBuilder.validateMsiPayload(msi, "HaswellTest.exe", extraction,
+                    tempDirectory.resolve("msi-validation.log"));
+            Path extractedRoot = extraction.resolve("admin-image");
+            Path extractedLauncher;
+            try (var files = Files.walk(extractedRoot)) {
+                extractedLauncher = files.filter(Files::isRegularFile)
+                        .filter(path -> path.getFileName().toString().equalsIgnoreCase("HaswellTest.exe"))
+                        .findFirst().orElseThrow(() -> new AssertionError("Extracted MSI launcher EXE is missing"));
+            }
+            Path launcherMarker = tempDirectory.resolve("launcher-smoke.txt");
+            runAndRequireSuccess(new ProcessBuilder(extractedLauncher.toString(), "--smoke", launcherMarker.toString()),
+                    Duration.ofSeconds(20), "extracted launcher smoke run");
+            assertEquals("launcher-smoke-ok", Files.readString(launcherMarker, StandardCharsets.UTF_8));
 
-        Path extractedJava;
-        try (var files = Files.walk(extractedRoot)) {
-            extractedJava = files.filter(Files::isRegularFile)
-                    .filter(path -> path.getFileName().toString().equalsIgnoreCase("java.exe"))
-                    .findFirst().orElseThrow(() -> new AssertionError("Extracted Java runtime executable is missing"));
+            Path extractedJava;
+            try (var files = Files.walk(extractedRoot)) {
+                extractedJava = files.filter(Files::isRegularFile)
+                        .filter(path -> path.getFileName().toString().equalsIgnoreCase("java.exe"))
+                        .findFirst().orElseThrow(() -> new AssertionError("Extracted Java runtime executable is missing"));
+            }
+            String javaOutput = runAndRequireSuccess(new ProcessBuilder(extractedJava.toString(), "-version"),
+                    Duration.ofSeconds(30), "extracted Java runtime smoke run");
+            assertTrue(javaOutput.toLowerCase().contains("version"), "Extracted Java did not report its version: " + javaOutput);
+        } finally {
+            deleteTree(extraction);
         }
-        String javaOutput = runAndRequireSuccess(new ProcessBuilder(extractedJava.toString(), "-version"),
-                Duration.ofSeconds(30), "extracted Java runtime smoke run");
-        assertTrue(javaOutput.toLowerCase().contains("version"), "Extracted Java did not report its version: " + javaOutput);
+    }
+
+    private static void deleteTree(Path root) throws IOException {
+        if (Files.notExists(root)) return;
+        try (var paths = Files.walk(root)) {
+            for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
+        }
     }
 
     private void compileLauncherSmokeExe(Path output) throws Exception {
