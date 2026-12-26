@@ -38,13 +38,11 @@ PATCHES = {
         """        } catch (InterruptedException e) {
             throw new RuntimeException(e);
         }
-        logger.debug("Minecraft entitlements: {}", response.body());
 """,
         """        } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted while checking Minecraft ownership", e);
         }
-        logger.debug("Minecraft entitlements: {}", response.body());
 """,
     ),
     "modules/SentryProGuardUpload_module/src/main/java/pro/gravit/launchermodules/sentryproguardupload/SentryProguardUploadModule.java": (
