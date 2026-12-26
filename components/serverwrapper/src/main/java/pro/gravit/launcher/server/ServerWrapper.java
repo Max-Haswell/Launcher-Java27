@@ -282,8 +282,8 @@ public class ServerWrapper extends JsonConfigurable<ServerWrapper.Config> {
                             if(!Files.isDirectory(p)) {
                                 return Stream.of(p);
                             }
-                            try {
-                                return Files.walk(p).filter(e -> e.getFileName().toString().endsWith(".jar"));
+                            try (Stream<Path> files = Files.walk(p)) {
+                                return files.filter(e -> e.getFileName().toString().endsWith(".jar")).toList().stream();
                             } catch (IOException e) {
                                 throw new RuntimeException(e);
                             }

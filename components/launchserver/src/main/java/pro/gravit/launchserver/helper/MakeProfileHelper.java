@@ -228,9 +228,11 @@ public class MakeProfileHelper {
     private static String getLog4jVersion(Path dir) throws IOException {
         Path log4jCore = dir.resolve("org/apache/logging/log4j/log4j-core");
         if (Files.exists(log4jCore)) {
-            Path target = Files.list(log4jCore).findFirst().orElse(null);
-            if (target != null) {
-                return target.getFileName().toString();
+            try (var versions = Files.list(log4jCore)) {
+                Path target = versions.findFirst().orElse(null);
+                if (target != null) {
+                    return target.getFileName().toString();
+                }
             }
         }
         return null;
@@ -278,11 +280,19 @@ public class MakeProfileHelper {
     }
 
     private static Path findFirstDir(Path path) throws IOException {
-        return Files.list(path).findFirst().orElse(null);
+        try (var entries = Files.list(path)) {
+            return entries.findFirst().orElse(null);
+        }
     }
 
     private static Path findFirstMavenFile(Path path) throws IOException {
-        return Files.list(Files.list(path).findFirst().orElseThrow()).filter(e -> e.getFileName().toString().endsWith(".jar")).findFirst().orElseThrow();
+        Path versionDir;
+        try (var versions = Files.list(path)) {
+            versionDir = versions.findFirst().orElseThrow();
+        }
+        try (var files = Files.list(versionDir)) {
+            return files.filter(e -> e.getFileName().toString().endsWith(".jar")).findFirst().orElseThrow();
+        }
     }
 
     public interface MakeProfileOption {

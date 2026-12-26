@@ -40,7 +40,7 @@ public class JavaHelper {
         List<String> javaPaths = new ArrayList<>(4);
         List<JavaVersion> result = new ArrayList<>(4);
         tryAddJava(javaPaths, result, JavaVersion.getCurrentJavaVersion());
-        String[] path = System.getenv("PATH").split(JVMHelper.OS_TYPE == JVMHelper.OS.MUSTDIE ? ";" : ":");
+        String[] path = System.getenv().getOrDefault("PATH", "").split(JVMHelper.OS_TYPE == JVMHelper.OS.MUSTDIE ? ";" : ":");
         for (String p : path) {
             try {
                 Path p1 = Paths.get(p);
@@ -110,12 +110,14 @@ public class JavaHelper {
 
     public static void trySearchJava(List<String> javaPaths, List<JavaVersion> result, Path path) throws IOException {
         if (path == null || !Files.isDirectory(path)) return;
-        Files.list(path).filter(p -> Files.exists(p.resolve("bin").resolve(JVMHelper.OS_TYPE == JVMHelper.OS.MUSTDIE ? "java.exe" : "java"))).forEach(e -> {
-            tryAddJava(javaPaths, result, JavaVersion.getByPath(e));
-            if (Files.exists(e.resolve("jre"))) {
-                tryAddJava(javaPaths, result, JavaVersion.getByPath(e.resolve("jre")));
-            }
-        });
+        try (var candidates = Files.list(path)) {
+            candidates.filter(p -> Files.exists(p.resolve("bin").resolve(JVMHelper.OS_TYPE == JVMHelper.OS.MUSTDIE ? "java.exe" : "java"))).forEach(e -> {
+                tryAddJava(javaPaths, result, JavaVersion.getByPath(e));
+                if (Files.exists(e.resolve("jre"))) {
+                    tryAddJava(javaPaths, result, JavaVersion.getByPath(e.resolve("jre")));
+                }
+            });
+        }
     }
 
     public static JavaVersionAndBuild getJavaVersion(String version) {
