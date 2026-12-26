@@ -24,7 +24,7 @@ public class LocalUpdatesProvider extends UpdatesProvider {
             CoreFeatureAPI.UpdateVariant.EXE_WINDOWS_X86_64, "http://localhost:9274/Launcher.exe"
     ));
     public transient JsonConfigurable<BuildSecretsInfo> buildSecretsJson;
-    private final transient Map<CoreFeatureAPI.UpdateVariant, byte[]> hashMap = new HashMap<>();
+    private final transient Map<CoreFeatureAPI.UpdateVariant, byte[]> hashMap = new java.util.concurrent.ConcurrentHashMap<>();
 
     @Override
     public void init(LaunchServer server) {
@@ -36,6 +36,12 @@ public class LocalUpdatesProvider extends UpdatesProvider {
         try {
             buildSecretsJson.generateConfigIfNotExists();
             buildSecretsJson.loadConfig();
+            BuildSecretsInfo secretsInfo = buildSecretsJson.getConfig();
+            if (secretsInfo.secrets == null) {
+                secretsInfo.secrets = new java.util.concurrent.ConcurrentHashMap<>();
+            } else if (!(secretsInfo.secrets instanceof java.util.concurrent.ConcurrentHashMap)) {
+                secretsInfo.secrets = new java.util.concurrent.ConcurrentHashMap<>(secretsInfo.secrets);
+            }
         } catch (Exception e) {
             buildSecretsJson.setConfig(buildSecretsJson.getDefaultConfig());
         }
@@ -107,17 +113,25 @@ public class LocalUpdatesProvider extends UpdatesProvider {
         if (hash == null) {
             return null; // We dont have this file
         }
-        if(checkSecureHash(buildSecretsCheck.secureHash(), buildSecretsCheck.secureSalt(), buildSecretsJson.getConfig().secrets().get(variant).secureToken()) && Arrays.equals(buildSecretsCheck.digest(), hash)) {
+        BuildSecrets secrets = buildSecretsJson.getConfig().secrets().get(variant);
+        if(isCurrentBuild(buildSecretsCheck, secrets, hash)) {
             return null; // Launcher already updated
         }
         return new UpdateInfo(urls.get(variant));
     }
 
+    boolean isCurrentBuild(BuildSecretsCheck check, BuildSecrets secrets, byte[] currentHash) {
+        return check != null && secrets != null
+                && checkSecureHash(check.secureHash(), check.secureSalt(), secrets.secureToken())
+                && Arrays.equals(check.digest(), currentHash);
+    }
+
     public static final class BuildSecretsInfo {
-        private Map<CoreFeatureAPI.UpdateVariant, BuildSecrets> secrets = new HashMap<>();
+        private Map<CoreFeatureAPI.UpdateVariant, BuildSecrets> secrets = new java.util.concurrent.ConcurrentHashMap<>();
 
         public BuildSecretsInfo(Map<CoreFeatureAPI.UpdateVariant, BuildSecrets> secrets) {
-            this.secrets = secrets;
+            this.secrets = secrets == null ? new java.util.concurrent.ConcurrentHashMap<>()
+                    : new java.util.concurrent.ConcurrentHashMap<>(secrets);
         }
 
         public BuildSecretsInfo() {

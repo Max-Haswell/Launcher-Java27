@@ -111,6 +111,9 @@ public class Downloader {
     }
 
     public static Downloader downloadList(List<SizedFile> files, String baseURL, Path targetDir, DownloadCallback callback, ExecutorService executor, int threads) throws Exception {
+        if (threads < 1) {
+            throw new IllegalArgumentException("threads must be greater than zero");
+        }
         boolean closeExecutor = false;
         logger.info("Download with Java 11+ HttpClient");
         if (executor == null) {
@@ -166,7 +169,7 @@ public class Downloader {
                 .GET()
                 .uri(uri)
                 .build(), HttpResponse.BodyHandlers.ofFile(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)).thenCompose((t) -> {
-                    if(t.statusCode() < 200 || t.statusCode() >= 400) {
+                    if(t.statusCode() < 200 || t.statusCode() >= 300) {
                         return CompletableFuture.failedFuture(new IOException(String.format("Failed to download %s: code %d", uri.toString(), t.statusCode())));
                     }
                     return CompletableFuture.completedFuture(null);
@@ -184,10 +187,14 @@ public class Downloader {
     }
 
     public CompletableFuture<Void> downloadFiles(List<SizedFile> files, String baseURL, Path targetDir, DownloadCallback callback, ExecutorService executor, int threads) throws Exception {
+        if (threads < 1) {
+            throw new IllegalArgumentException("threads must be greater than zero");
+        }
         // URI scheme
         URI baseUri = baseURL == null ? null : new URI(baseURL);
-        Collections.shuffle(files);
-        Queue<SizedFile> queue = new ConcurrentLinkedDeque<>(files);
+        List<SizedFile> shuffledFiles = new ArrayList<>(files);
+        Collections.shuffle(shuffledFiles);
+        Queue<SizedFile> queue = new ConcurrentLinkedDeque<>(shuffledFiles);
         CompletableFuture<Void> future = new CompletableFuture<>();
         AtomicInteger currentThreads = new AtomicInteger(threads);
         ConsumerObject consumerObject = new ConsumerObject();
@@ -211,13 +218,20 @@ public class Downloader {
                 return;
             }
             if(failedFiles.get() >= MAX_FAILED_FILES) {
+                cancelEarly.run();
                 future.completeExceptionally(new IOException("Download failed. MAX_FAILED_FILES reached"));
                 return;
             }
             SizedFile file = queue.poll();
             if (file == null) {
-                if (currentThreads.decrementAndGet() == 0)
-                    future.complete(null);
+                if (currentThreads.decrementAndGet() == 0) {
+                    int failures = failedFiles.get();
+                    if (failures == 0) {
+                        future.complete(null);
+                    } else {
+                        future.completeExceptionally(new IOException("Download failed for " + failures + " of " + files.size() + " files"));
+                    }
+                }
                 return;
             }
             try {

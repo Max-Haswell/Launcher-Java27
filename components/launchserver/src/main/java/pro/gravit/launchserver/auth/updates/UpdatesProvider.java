@@ -33,11 +33,15 @@ public abstract class UpdatesProvider {
     public abstract UpdateInfo checkUpdates(CoreFeatureAPI.UpdateVariant variant, BuildSecretsCheck buildSecretsCheck);
 
     protected boolean checkSecureHash(String secureHash, String secureSalt, String privateSecureToken) {
-        if (secureHash == null || secureSalt == null) return false;
-        byte[] normal_hash = SecurityHelper.digest(SecurityHelper.DigestAlgorithm.SHA256,
+        if (secureHash == null || secureSalt == null || privateSecureToken == null) return false;
+        byte[] normalHash = SecurityHelper.digest(SecurityHelper.DigestAlgorithm.SHA256,
                 privateSecureToken.concat(".").concat(secureSalt));
-        byte[] launcher_hash = Base64.getDecoder().decode(secureHash);
-        return Arrays.equals(normal_hash, launcher_hash);
+        try {
+            byte[] launcherHash = Base64.getDecoder().decode(secureHash);
+            return java.security.MessageDigest.isEqual(normalHash, launcherHash);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     public void close() {
