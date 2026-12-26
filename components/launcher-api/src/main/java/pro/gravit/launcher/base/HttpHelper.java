@@ -34,7 +34,8 @@ public final class HttpHelper {
             var response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
             return handler.apply(response);
         } catch (InterruptedException e) {
-            throw new IOException(e);
+            Thread.currentThread().interrupt();
+            throw new IOException("HTTP request interrupted", e);
         }
     }
 
@@ -48,7 +49,7 @@ public final class HttpHelper {
 
     public static <T> HttpResponse.BodyHandler<T> ofJsonResult(Type type) {
         return new JsonBodyHandler<>(HttpResponse.BodyHandlers.ofInputStream(), (input) -> {
-            try (Reader reader = new InputStreamReader(input)) {
+            try (Reader reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
                 return Launcher.gsonManager.gson.fromJson(reader, type);
             } catch (IOException e) {
                 throw new RuntimeException(e);

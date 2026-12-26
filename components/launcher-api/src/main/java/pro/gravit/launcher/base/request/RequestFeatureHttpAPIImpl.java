@@ -57,7 +57,7 @@ public class RequestFeatureHttpAPIImpl implements AuthFeatureAPI, UserFeatureAPI
                 .header("Authorization", "Bearer "+accessToken.get())
                 .header("Content-Type", "application/json")
                 .build(), new HttpErrorHandler<>(HttpUser.class)).thenApply(result -> {
-            var res = result.result();
+            var res = result.getOrThrow();
             if(res == null) {
                 return null;
             }
@@ -66,6 +66,7 @@ public class RequestFeatureHttpAPIImpl implements AuthFeatureAPI, UserFeatureAPI
             httpSelfUser.uuid = res.getUUID();
             httpSelfUser.assets = (Map) res.getAssets();
             httpSelfUser.properties = res.getProperties();
+            httpSelfUser.accessToken = accessToken.get();
             return httpSelfUser;
         });
     }
@@ -174,7 +175,7 @@ public class RequestFeatureHttpAPIImpl implements AuthFeatureAPI, UserFeatureAPI
             return CompletableFuture.failedFuture(new RequestException("You are not authorized"));
         }
         return HttpHelper.sendAsync(client, HttpRequest.newBuilder()
-                        .POST(HttpHelper.jsonBodyPublisher(new HttpJoinServerByUsernameRequest(username, serverID, accessToken0.get())))
+                        .POST(HttpHelper.jsonBodyPublisher(new HttpJoinServerByUsernameRequest(username, serverID, accessToken)))
                         .uri(URI.create(baseUrl.concat("/auth/joinserver/username")))
                         .header("Authorization", "Bearer "+accessToken0.get())
                         .header("Content-Type", "application/json")
@@ -189,7 +190,7 @@ public class RequestFeatureHttpAPIImpl implements AuthFeatureAPI, UserFeatureAPI
             return CompletableFuture.failedFuture(new RequestException("You are not authorized"));
         }
         return HttpHelper.sendAsync(client, HttpRequest.newBuilder()
-                        .POST(HttpHelper.jsonBodyPublisher(new HttpJoinServerByUuidRequest(uuid.toString(), serverID, accessToken0.get())))
+                        .POST(HttpHelper.jsonBodyPublisher(new HttpJoinServerByUuidRequest(uuid.toString(), serverID, accessToken)))
                         .uri(URI.create(baseUrl.concat("/auth/joinserver/uuid")))
                         .header("Authorization", "Bearer "+accessToken0.get())
                         .header("Content-Type", "application/json")
@@ -444,11 +445,11 @@ public class RequestFeatureHttpAPIImpl implements AuthFeatureAPI, UserFeatureAPI
     }
 
     public static class HttpSelfUser extends HttpUser implements SelfUser {
-
+        public String accessToken;
 
         @Override
         public String getAccessToken() {
-            return "";
+            return accessToken;
         }
 
         @Override
