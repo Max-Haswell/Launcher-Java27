@@ -17,7 +17,7 @@ class MakeProfileHelperTest {
 
     @Test
     void detectsLog4jVersionFromClientLibraryDirectory() throws IOException {
-        Path log4jVersion = tempDir.resolve("libraries/org/apache/logging/log4j/log4j-core/2.14.1");
+        Path log4jVersion = tempDir.resolve("org/apache/logging/log4j/log4j-core/2.14.1");
         Files.createDirectories(log4jVersion);
 
         MakeProfileHelper.MakeProfileOptionLog4j option = Arrays.stream(MakeProfileHelper.getMakeProfileOptionsFromDir(
