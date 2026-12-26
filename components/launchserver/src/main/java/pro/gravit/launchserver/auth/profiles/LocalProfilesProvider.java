@@ -325,7 +325,9 @@ public class LocalProfilesProvider extends ProfilesProvider implements Reconfigu
                 Path target = updatesDirPath.resolve(action.target());
                 if(action.source() == null) {
                     IOHelper.createParentDirs(target);
-                    IOHelper.transfer(action.input().get(), target);
+                    try (var input = action.input().get()) {
+                        IOHelper.transfer(input, target);
+                    }
                 } else {
                     Path source = Path.of(action.source());
                     if(source.toAbsolutePath().equals(target.toAbsolutePath())) {

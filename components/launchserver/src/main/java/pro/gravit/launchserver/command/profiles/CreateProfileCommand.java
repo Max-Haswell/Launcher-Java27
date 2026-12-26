@@ -94,9 +94,16 @@ public class CreateProfileCommand extends Command {
                     logger.debug("Detected option {}", option.getClass().getSimpleName());
                 }
                 clientProfile = MakeProfileHelper.makeProfile(version, dirName, options);
-            } catch (Throwable e) {
+            } catch (Exception e) {
+                logger.error("Failed to generate profile for downloaded client '{}'", versionName, e);
+                if (clientProfile == null) {
+                    throw new IllegalStateException("Unable to create a profile for downloaded client '" + versionName + "'", e);
+                }
                 isMirrorProfileDownload = true;
             }
+        }
+        if (clientProfile == null) {
+            throw new IllegalStateException("No profile data available for downloaded client '" + versionName + "'");
         }
         pushClientAndDownloadAssets(server, clientProfile, clientDir, true);
 
