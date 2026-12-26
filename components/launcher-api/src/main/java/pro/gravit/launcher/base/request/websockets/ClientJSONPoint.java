@@ -89,7 +89,7 @@ public abstract class ClientJSONPoint implements WebSocket.Listener {
             if(last) {
                 String message = builder.toString();
                 builder = new StringBuilder();
-                logger.trace("Received {}", message);
+                logger.trace("Received WebSocket message ({} characters)", message.length());
                 onMessage(message);
             }
         }
@@ -120,7 +120,7 @@ public abstract class ClientJSONPoint implements WebSocket.Listener {
     }
 
     public void send(String text) {
-        logger.trace("Send {}", text);
+        logger.trace("Sending WebSocket message ({} characters)", text.length());
         webSocket.sendText(text, true);
     }
 

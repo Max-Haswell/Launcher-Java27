@@ -226,7 +226,7 @@ public class WebSocketService implements AutoCloseable {
         }
         String msg = gson.toJson(obj, WebSocketEvent.class);
         if (logger.isTraceEnabled()) {
-            logger.trace("Send to channel {}: {}", getIPFromChannel(channel), msg);
+            logger.trace("Send WebSocket event {} to channel {}", obj == null ? "null" : obj.getClass().getSimpleName(), getIPFromChannel(channel));
         }
         channel.writeAndFlush(new TextWebSocketFrame(msg), channel.voidPromise());
     }
@@ -240,7 +240,7 @@ public class WebSocketService implements AutoCloseable {
         }
         String msg = gson.toJson(obj, type);
         if (logger.isTraceEnabled()) {
-            logger.trace("Send to channel {}: {}", getIPFromChannel(channel), msg);
+            logger.trace("Send WebSocket event {} to channel {}", obj == null ? "null" : obj.getClass().getSimpleName(), getIPFromChannel(channel));
         }
         channel.writeAndFlush(new TextWebSocketFrame(msg), channel.voidPromise());
     }
@@ -264,7 +264,7 @@ public class WebSocketService implements AutoCloseable {
             }
             String msg = gson.toJson(obj, type);
             if (logger.isTraceEnabled()) {
-                logger.trace("Send to {}({}): {}", getIPFromChannel(ch), userUuid, msg);
+                logger.trace("Send WebSocket event {} to {}({})", obj == null ? "null" : obj.getClass().getSimpleName(), getIPFromChannel(ch), userUuid);
             }
             ch.writeAndFlush(new TextWebSocketFrame(msg), ch.voidPromise());
         }
@@ -338,7 +338,7 @@ public class WebSocketService implements AutoCloseable {
         }
         String msg = gson.toJson(obj, WebSocketEvent.class);
         if (logger.isTraceEnabled()) {
-            logger.trace("Send and close {}: {}", getIPFromContext(ctx), msg);
+            logger.trace("Send WebSocket event {} and close channel {}", obj == null ? "null" : obj.getClass().getSimpleName(), getIPFromContext(ctx));
         }
         ctx.writeAndFlush(new TextWebSocketFrame(msg)).addListener(ChannelFutureListener.CLOSE);
     }
@@ -352,7 +352,7 @@ public class WebSocketService implements AutoCloseable {
         }
         String msg = gson.toJson(obj, type);
         if (logger.isTraceEnabled()) {
-            logger.trace("Send and close {}: {}", getIPFromContext(ctx), msg);
+            logger.trace("Send WebSocket event {} and close channel {}", obj == null ? "null" : obj.getClass().getSimpleName(), getIPFromContext(ctx));
         }
         ctx.writeAndFlush(new TextWebSocketFrame(msg)).addListener(ChannelFutureListener.CLOSE);
     }

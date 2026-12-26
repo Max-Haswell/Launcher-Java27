@@ -8,6 +8,7 @@ import pro.gravit.launcher.base.vfs.file.FileVfsFile;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.stream.Stream;
 
@@ -20,14 +21,11 @@ public class FileVfsDirectory extends VfsDirectory {
 
     @Override
     public VfsEntry find(String name) {
-        Path target = path.resolve(name);
-        if(Files.exists(target)) {
-            if(Files.isDirectory(target)) {
-                return new FileVfsDirectory(target);
-            }
-            return new FileVfsFile(target);
+        try {
+            return resolveContained(Path.of(name));
+        } catch (InvalidPathException e) {
+            return null;
         }
-        return null;
     }
 
     @Override
@@ -35,15 +33,27 @@ public class FileVfsDirectory extends VfsDirectory {
         if(path == null) {
             return this;
         }
+        return resolveContained(path);
+    }
 
-        Path target = this.path.resolve(path);
-        if(Files.exists(target)) {
+    private VfsEntry resolveContained(Path relativePath) {
+        try {
+            Path root = path.toRealPath();
+            Path candidate = root.resolve(relativePath).normalize();
+            if (!candidate.startsWith(root)) {
+                return null;
+            }
+            Path target = candidate.toRealPath();
+            if (!target.startsWith(root)) {
+                return null;
+            }
             if(Files.isDirectory(target)) {
                 return new FileVfsDirectory(target);
             }
             return new FileVfsFile(target);
+        } catch (IOException | SecurityException e) {
+            return null;
         }
-        return null;
     }
 
     @SuppressWarnings("resource")

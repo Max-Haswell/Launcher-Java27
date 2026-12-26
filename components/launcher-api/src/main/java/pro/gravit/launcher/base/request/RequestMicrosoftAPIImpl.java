@@ -103,12 +103,12 @@ public class RequestMicrosoftAPIImpl implements CoreFeatureAPI, AuthFeatureAPI, 
         if (!(password instanceof AuthDeviceCodePassword(String deviceCode))) {
             return CompletableFuture.failedFuture(new RequestException("Microsoft auth requires OAuth password"));
         }
-        logger.debug("Microsoft auth found device code {}", deviceCode);
+        logger.debug("Microsoft device-code authentication started");
         return tryGetDeviceToken(deviceCode)
                 .thenCompose(token -> getMinecraftTokenByMicrosoftToken(token.access_token())
                         .thenCompose(minecraftToken -> getUserSessionByOAuthAccessToken(minecraftToken.access_token())
                                 .thenApply(user -> {
-                                    logger.debug("Microsoft auth finished access {} refresh {} expire in {}", minecraftToken.access_token(), token.refresh_token(), minecraftToken.expires_in());
+                                    logger.debug("Microsoft auth finished; Minecraft access token expires in {} seconds", minecraftToken.expires_in());
                                     MicrosoftAuthData authData = new MicrosoftAuthData(minecraftToken.access_token(), token.refresh_token(), minecraftToken.expires_in());
                                     authDataRef.set(authData);
                                     userRef.set(user);
@@ -118,11 +118,11 @@ public class RequestMicrosoftAPIImpl implements CoreFeatureAPI, AuthFeatureAPI, 
 
     @Override
     public CompletableFuture<AuthToken> refreshToken(String refreshToken) {
-        logger.debug("Microsoft auth trying to refresh token {}", refreshToken);
+        logger.debug("Microsoft token refresh started");
         return sendMicrosoftOAuthRefreshTokenRequest(refreshToken)
                 .thenCompose(token -> getMinecraftTokenByMicrosoftToken(token.access_token())
                         .thenApply(minecraftToken -> {
-                            logger.debug("Microsoft auth refreshed token access {} refresh {} expire in {}", minecraftToken.access_token(), token.refresh_token(), minecraftToken.expires_in());
+                            logger.debug("Microsoft token refresh completed; Minecraft access token expires in {} seconds", minecraftToken.expires_in());
                             MicrosoftAuthData authData = new MicrosoftAuthData(minecraftToken.access_token(), token.refresh_token(), minecraftToken.expires_in());
                             authDataRef.set(authData);
                             userRef.set(null);
@@ -132,7 +132,7 @@ public class RequestMicrosoftAPIImpl implements CoreFeatureAPI, AuthFeatureAPI, 
 
     @Override
     public CompletableFuture<SelfUser> restore(String accessToken, boolean fetchUser) {
-        logger.debug("Microsoft auth trying to restore access token {}", accessToken);
+        logger.debug("Microsoft session restore started");
         MicrosoftAuthData authData = new MicrosoftAuthData(accessToken, null, 0);
         authDataRef.set(authData);
         userRef.set(null);

@@ -17,7 +17,11 @@ public class Handler extends URLStreamHandler {
     @Override
     protected URLConnection openConnection(URL url) throws IOException {
         Vfs enFS = Vfs.getByName(url.getHost());
-        String realPath = URLDecoder.decode(url.getPath(), StandardCharsets.UTF_8);
+        if (enFS == null) {
+            throw new FileNotFoundException(url.toString());
+        }
+        // URLDecoder follows HTML form rules, where '+' means a space; URI paths use '+' literally.
+        String realPath = URLDecoder.decode(url.getPath().replace("+", "%2B"), StandardCharsets.UTF_8);
         var fileEntry = enFS.resolve(Paths.get(realPath));
         if(fileEntry == null) throw new FileNotFoundException(url.toString());
         if(fileEntry instanceof VfsFile file) {

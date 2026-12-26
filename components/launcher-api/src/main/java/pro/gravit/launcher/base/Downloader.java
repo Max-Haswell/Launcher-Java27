@@ -45,7 +45,10 @@ public class Downloader {
     protected final HttpClient client;
     protected final ExecutorService executor;
     protected final Queue<DownloadTask> tasks = new ConcurrentLinkedDeque<>();
-    protected CompletableFuture<Void> future;
+    protected volatile CompletableFuture<Void> future;
+    private volatile Runnable cancelAction = () -> { };
+    private volatile boolean canceled;
+
     protected Downloader(HttpClient client, ExecutorService executor) {
         this.client = client;
         this.executor = executor;
@@ -86,10 +89,16 @@ public class Downloader {
     }
 
     public static SSLContext makeSSLContext() throws NoSuchAlgorithmException, CertificateException, KeyStoreException, IOException, KeyManagementException {
-        if (sslContext != null) return sslContext;
-        SSLContext sslContext = SSLContext.getInstance("TLS");
-        sslContext.init(null, CertificatePinningTrustManager.getTrustManager().getTrustManagers(), new SecureRandom());
-        return sslContext;
+        SSLContext current = sslContext;
+        if (current != null) return current;
+        synchronized (Downloader.class) {
+            current = sslContext;
+            if (current != null) return current;
+            current = SSLContext.getInstance("TLS");
+            current.init(null, CertificatePinningTrustManager.getTrustManager().getTrustManagers(), new SecureRandom());
+            sslContext = current;
+            return current;
+        }
     }
 
     public static Downloader downloadFile(URI uri, Path path, ExecutorService executor) {
@@ -107,6 +116,7 @@ public class Downloader {
                 return CompletableFuture.failedFuture(ex);
             });
         }
+        downloader.propagateFutureCancellation();
         return downloader;
     }
 
@@ -129,6 +139,7 @@ public class Downloader {
                 return CompletableFuture.failedFuture(ex);
             });
         }
+        downloader.propagateFutureCancellation();
         return downloader;
     }
 
@@ -142,7 +153,25 @@ public class Downloader {
         return new Downloader(client, executor);
     }
 
+    private void propagateFutureCancellation() {
+        CompletableFuture<Void> exposedFuture = future;
+        if (exposedFuture != null) {
+            exposedFuture.whenComplete((result, failure) -> {
+                if (exposedFuture.isCancelled()) {
+                    canceled = true;
+                    cancelAction.run();
+                }
+            });
+        }
+    }
+
     public void cancel() {
+        canceled = true;
+        cancelAction.run();
+        CompletableFuture<Void> downloadFuture = future;
+        if (downloadFuture != null) {
+            downloadFuture.cancel(true);
+        }
         for (DownloadTask task : tasks) {
             if (!task.isCompleted()) {
                 task.cancel();
@@ -152,7 +181,7 @@ public class Downloader {
     }
 
     public boolean isCanceled() {
-        return executor.isTerminated();
+        return canceled || executor.isTerminated();
     }
 
     public CompletableFuture<Void> getFuture() {
@@ -165,7 +194,7 @@ public class Downloader {
         } catch (IOException e) {
             return CompletableFuture.failedFuture(e);
         }
-        return client.sendAsync(HttpRequest.newBuilder()
+        CompletableFuture<Void> downloadFuture = client.sendAsync(HttpRequest.newBuilder()
                 .GET()
                 .uri(uri)
                 .build(), HttpResponse.BodyHandlers.ofFile(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)).thenCompose((t) -> {
@@ -174,6 +203,8 @@ public class Downloader {
                     }
                     return CompletableFuture.completedFuture(null);
         });
+        cancelAction = () -> downloadFuture.cancel(true);
+        return downloadFuture;
     }
 
     public CompletableFuture<Void> downloadFile(String url, Path path, DownloadCallback callback, ExecutorService executor) throws Exception {
@@ -201,15 +232,28 @@ public class Downloader {
         Set<DownloadTask> taskSet = ConcurrentHashMap.newKeySet();
         AtomicBoolean canceled = new AtomicBoolean();
         AtomicInteger failedFiles = new AtomicInteger();
-        Runnable cancelEarly = () -> {
-            canceled.set(true);
-            for(var e : taskSet) {
+        Runnable cancelTasks = () -> {
+            for (DownloadTask task : taskSet) {
                 try {
-                    e.cancel();
+                    task.cancel();
                 } catch (Throwable ignored) {
                 }
             }
         };
+        Runnable cancelEarly = () -> {
+            this.canceled = true;
+            canceled.set(true);
+            cancelTasks.run();
+        };
+        this.cancelAction = () -> {
+            cancelEarly.run();
+            future.cancel(true);
+        };
+        future.whenComplete((result, failure) -> {
+            if (future.isCancelled()) {
+                cancelEarly.run();
+            }
+        });
         Consumer<HttpResponse<Path>> next = e -> {
             if (callback != null && e != null) {
                 callback.onComplete(e.body());
@@ -237,6 +281,9 @@ public class Downloader {
             try {
                 DownloadTask task = sendAsync(file, baseUri, targetDir, callback);
                 taskSet.add(task);
+                if (canceled.get()) {
+                    task.cancel();
+                }
                 task.completableFuture.thenCompose((res) -> {
                     if(res.statusCode() < 200 || res.statusCode() >= 300) {
                         return CompletableFuture.failedFuture(new IOException(String.format("Failed to download %s: code %d",
@@ -247,12 +294,15 @@ public class Downloader {
                     taskSet.remove(task);
                     return x;
                 }).exceptionally(ec -> {
-                    if(callback != null) {
-                        callback.onFailed(targetDir.resolve(file.filePath), ec);
-                    }
-                    failedFiles.incrementAndGet();
-                    if(failedFiles.get() >= files.size()) {
-                        future.completeExceptionally(ec);
+                    taskSet.remove(task);
+                    if (!canceled.get()) {
+                        if(callback != null) {
+                            callback.onFailed(targetDir.resolve(file.filePath), ec);
+                        }
+                        failedFiles.incrementAndGet();
+                        if(failedFiles.get() >= files.size()) {
+                            future.completeExceptionally(ec);
+                        }
                     }
                     return null;
                 }).thenAccept(consumerObject.next);
@@ -328,7 +378,7 @@ public class Downloader {
 
     public static class DownloadTask {
         public final ProgressTrackingBodyHandler<Path> bodyHandler;
-        public CompletableFuture<HttpResponse<Path>> completableFuture;
+        public volatile CompletableFuture<HttpResponse<Path>> completableFuture;
 
         public DownloadTask(ProgressTrackingBodyHandler<Path> bodyHandler, CompletableFuture<HttpResponse<Path>> completableFuture) {
             this.bodyHandler = bodyHandler;
@@ -336,19 +386,24 @@ public class Downloader {
         }
 
         public boolean isCompleted() {
-            return completableFuture.isDone() | completableFuture.isCompletedExceptionally();
+            CompletableFuture<HttpResponse<Path>> currentFuture = completableFuture;
+            return currentFuture == null || currentFuture.isDone();
         }
 
         public void cancel() {
             bodyHandler.cancel();
+            CompletableFuture<HttpResponse<Path>> currentFuture = completableFuture;
+            if (currentFuture != null) {
+                currentFuture.cancel(true);
+            }
         }
     }
 
     public static class ProgressTrackingBodyHandler<T> implements HttpResponse.BodyHandler<T> {
         private final HttpResponse.BodyHandler<T> delegate;
         private final DownloadCallback callback;
-        private ProgressTrackingBodySubscriber subscriber;
-        private boolean isCanceled = false;
+        private volatile ProgressTrackingBodySubscriber subscriber;
+        private volatile boolean isCanceled = false;
 
         public ProgressTrackingBodyHandler(HttpResponse.BodyHandler<T> delegate, DownloadCallback callback) {
             this.delegate = delegate;
@@ -373,8 +428,8 @@ public class Downloader {
 
         private class ProgressTrackingBodySubscriber implements HttpResponse.BodySubscriber<T> {
             private final HttpResponse.BodySubscriber<T> delegate;
-            private Flow.Subscription subscription;
-            private boolean isCanceled = false;
+            private volatile Flow.Subscription subscription;
+            private volatile boolean isCanceled = false;
 
             public ProgressTrackingBodySubscriber(HttpResponse.BodySubscriber<T> delegate) {
                 this.delegate = delegate;

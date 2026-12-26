@@ -46,7 +46,7 @@ public class JoinServerResponse extends SimpleResponse {
             }
             success = server.authManager.joinServer(client, username, uuid, accessToken, serverID);
             if (success) {
-                logger.debug("joinServer: {} accessToken: {} serverID: {}", username, accessToken, serverID);
+                logger.debug("joinServer succeeded for {}", username);
             }
         } catch (AuthException | HookException | SecurityException e) {
             sendError(e.getMessage());

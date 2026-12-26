@@ -10,11 +10,15 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -58,6 +62,52 @@ class DownloaderTest {
             assertTrue(failure.getCause().getMessage().contains("code 304"));
         } finally {
             server.stop(0);
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void cancelStopsTheActiveRequestAndDoesNotStartQueuedFiles() throws Exception {
+        CountDownLatch firstRequestStarted = new CountDownLatch(1);
+        AtomicInteger requestCount = new AtomicInteger();
+        ExecutorService serverExecutor = Executors.newFixedThreadPool(3);
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.setExecutor(serverExecutor);
+        server.createContext("/", exchange -> {
+            requestCount.incrementAndGet();
+            exchange.sendResponseHeaders(200, 1);
+            firstRequestStarted.countDown();
+            try {
+                Thread.sleep(1500);
+                exchange.getResponseBody().write(1);
+            } catch (IOException ignored) {
+                // The client cancelled the response.
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                exchange.close();
+            }
+        });
+        server.start();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+            var files = List.of(
+                    new Downloader.SizedFile("/one", "one.bin"),
+                    new Downloader.SizedFile("/two", "two.bin"),
+                    new Downloader.SizedFile("/three", "three.bin"));
+            Downloader downloader = Downloader.downloadList(files, baseUrl, tempDirectory, null, executor, 1);
+
+            assertTrue(firstRequestStarted.await(5, TimeUnit.SECONDS));
+            downloader.cancel();
+            assertTrue(downloader.isCanceled());
+            assertThrows(CancellationException.class,
+                    () -> downloader.getFuture().get(5, TimeUnit.SECONDS));
+            Thread.sleep(200);
+            assertEquals(1, requestCount.get(), "cancellation must not schedule another file");
+        } finally {
+            server.stop(0);
+            serverExecutor.shutdownNow();
             executor.shutdownNow();
         }
     }

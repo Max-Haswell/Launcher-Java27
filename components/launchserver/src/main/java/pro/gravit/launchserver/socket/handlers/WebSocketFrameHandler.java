@@ -70,14 +70,14 @@ public class WebSocketFrameHandler extends SimpleChannelInboundHandler<WebSocket
         switch (frame) {
             case TextWebSocketFrame textWebSocketFrame -> {
                 if (logger.isTraceEnabled()) {
-                    logger.trace("Message from {}: {}", context.ip == null ? IOHelper.getIP(ctx.channel().remoteAddress()) : context.ip, textWebSocketFrame.text());
+                    logger.trace("WebSocket message received from {} ({} characters)", context.ip == null ? IOHelper.getIP(ctx.channel().remoteAddress()) : context.ip, textWebSocketFrame.text().length());
                 }
                 try {
                     service.process(ctx, textWebSocketFrame, client, context.ip, connectUUID);
                 } catch (Throwable ex) {
                     logger.warn("Client {} send invalid request. Connection force closed.", context.ip == null ? IOHelper.getIP(ctx.channel().remoteAddress()) : context.ip);
                     if (logger.isTraceEnabled()) {
-                        logger.trace("Client message: {}", textWebSocketFrame.text());
+                        logger.trace("Client message contained {} characters", textWebSocketFrame.text().length());
                         logger.error("Process websockets request failed", ex);
                     }
                     ctx.channel().close();
