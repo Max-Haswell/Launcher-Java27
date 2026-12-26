@@ -53,7 +53,7 @@ public class UploadProfileCommand extends Command {
         }
         logger.info("Upload new version");
         server.config.profilesProvider.pushUpdate(profile, null, clientProfile,
-                args[3].equals("null") ? null : List.of(ProfilesProvider.ProfileAction.upload(Path.of(args[3]), "", false)),
+                args.length <= 3 || args[3].equals("null") ? null : List.of(ProfilesProvider.ProfileAction.upload(Path.of(args[3]), "", false)),
                         args[2].equals("null") ? null : List.of(ProfilesProvider.ProfileAction.upload(Path.of(args[2]), "", false)),
                                 List.of());
         logger.info("Completed");

@@ -18,6 +18,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.nio.file.Path;
@@ -31,6 +32,11 @@ public class RemoteProfilesProvider extends ProfilesProvider {
     public String baseUrl = "PASTE BASE URL HERE";
     public String accessToken = "PASTE ACCESS TOKEN HERE";
     private final transient HttpClient client = HttpClient.newBuilder().build();
+
+    static String encodeProfileNamePathSegment(String name) {
+        return URLEncoder.encode(name, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
     @Override
     public UncompletedProfile create(String name, String description, CompletedProfile basic) {
         try {
@@ -214,9 +220,9 @@ public class RemoteProfilesProvider extends ProfilesProvider {
                     .get();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return null;
+            throw new RuntimeException("Interrupted while retrieving unconnected profile directory " + name, e);
         } catch (ExecutionException e) {
-            return null;
+            throw new RuntimeException("Failed to retrieve unconnected profile directory " + name, e.getCause());
         }
     }
 
@@ -243,7 +249,7 @@ public class RemoteProfilesProvider extends ProfilesProvider {
         try {
             return HttpHelper.sendAsync(client, HttpRequest.newBuilder()
                             .GET()
-                            .uri(URI.create(baseUrl.concat("/profile/by/name/"+name)))
+                            .uri(URI.create(baseUrl.concat("/profile/by/name/").concat(encodeProfileNamePathSegment(name))))
                             .header("Authorization", "Bearer "+accessToken)
                             .build(), new RequestFeatureHttpAPIImpl.HttpErrorHandler<>(HttpProfile.class))
                     .thenApply(HttpHelper.HttpOptional::getOrThrow)

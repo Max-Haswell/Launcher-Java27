@@ -51,7 +51,7 @@ public class GetProfileCommand extends Command {
         if(!args[2].equals("null")) {
             server.config.profilesProvider.download(profile, Map.of("", Path.of(args[2])), false);
         }
-        if(!args[3].equals("null")) {
+        if(args.length > 3 && !args[3].equals("null")) {
             server.config.profilesProvider.download(profile, Map.of("", Path.of(args[3])), true);
         }
     }
