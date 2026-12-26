@@ -35,13 +35,18 @@ public final class UnpackHelper {
         if (Files.isDirectory(target))
             return false;
         Files.deleteIfExists(target);
-        Files.createDirectory(target);
+        Path root = target.toAbsolutePath().normalize();
+        Files.createDirectory(root);
         try (ZipInputStream input = IOHelper.newZipInput(resource)) {
             for (ZipEntry entry = input.getNextEntry(); entry != null; entry = input.getNextEntry()) {
                 if (entry.isDirectory())
                     continue; // Skip dirs
-                // Unpack file
-                IOHelper.transfer(input, target.resolve(IOHelper.toPath(entry.getName())));
+                Path output = root.resolve(IOHelper.toPath(entry.getName())).normalize();
+                if (!output.startsWith(root)) {
+                    throw new IOException("ZIP entry escapes extraction directory: " + entry.getName());
+                }
+                IOHelper.createParentDirs(output);
+                IOHelper.transfer(input, output);
             }
         }
         return true;
@@ -52,13 +57,18 @@ public final class UnpackHelper {
             if (Files.isDirectory(target))
                 return;
             Files.deleteIfExists(target);
-            Files.createDirectory(target);
+            Path root = target.toAbsolutePath().normalize();
+            Files.createDirectory(root);
             try (ZipInputStream input = IOHelper.newZipInput(IOHelper.getResourceURL(resource))) {
                 for (ZipEntry entry = input.getNextEntry(); entry != null; entry = input.getNextEntry()) {
                     if (entry.isDirectory())
                         continue; // Skip dirs
-                    // Unpack file
-                    IOHelper.transfer(input, target.resolve(IOHelper.toPath(entry.getName())));
+                    Path output = root.resolve(IOHelper.toPath(entry.getName())).normalize();
+                    if (!output.startsWith(root)) {
+                        throw new IOException("ZIP entry escapes extraction directory: " + entry.getName());
+                    }
+                    IOHelper.createParentDirs(output);
+                    IOHelper.transfer(input, output);
                 }
             }
         } catch (NoSuchFileException ignored) {

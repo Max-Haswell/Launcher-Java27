@@ -124,7 +124,8 @@ public class StdWebSocketService extends ClientWebSocketService implements Reque
         try {
             return request(request).get();
         } catch (InterruptedException e) {
-            throw new RequestException("Request interrupted");
+            Thread.currentThread().interrupt();
+            throw new RequestException("Request interrupted", e);
         } catch (ExecutionException e) {
             Throwable cause = e.getCause();
             throw new RequestException(cause);

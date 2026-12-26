@@ -52,7 +52,10 @@ public class RemoteProfilesProvider extends ProfilesProvider {
                         }
                         return CompletableFuture.completedFuture(result);
                     }).get();
-        } catch (InterruptedException | ExecutionException e) {
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException(e);
+        } catch (ExecutionException e) {
             throw new RuntimeException(e);
         }
     }
@@ -66,7 +69,10 @@ public class RemoteProfilesProvider extends ProfilesProvider {
                             .header("Authorization", "Bearer "+accessToken)
                             .build(), new RequestFeatureHttpAPIImpl.HttpErrorHandler<>(Void.class))
                     .thenApply(HttpHelper.HttpOptional::getOrThrow).get();
-        } catch (InterruptedException | ExecutionException e) {
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException(e);
+        } catch (ExecutionException e) {
             throw new RuntimeException(e);
         }
     }
@@ -84,7 +90,10 @@ public class RemoteProfilesProvider extends ProfilesProvider {
                             .map(x -> (UncompletedProfile) x)
                             .collect(Collectors.toSet()))
                     .get();
-        } catch (InterruptedException | ExecutionException e) {
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException(e);
+        } catch (ExecutionException e) {
             throw new RuntimeException(e);
         }
     }
@@ -117,7 +126,10 @@ public class RemoteProfilesProvider extends ProfilesProvider {
 
         try {
             return pushUpdateAsync(profile, clientProfile, clientDir, assetDir).get();
-        } catch (InterruptedException | ExecutionException e) {
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException(e);
+        } catch (ExecutionException e) {
             throw new RuntimeException(e);
         }
     }
@@ -200,7 +212,10 @@ public class RemoteProfilesProvider extends ProfilesProvider {
                             .build(), new RequestFeatureHttpAPIImpl.HttpErrorHandler<>(HashedDir.class))
                     .thenApply(HttpHelper.HttpOptional::getOrThrow)
                     .get();
-        } catch (InterruptedException | ExecutionException e) {
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (ExecutionException e) {
             return null;
         }
     }
@@ -215,7 +230,10 @@ public class RemoteProfilesProvider extends ProfilesProvider {
                             .build(), new RequestFeatureHttpAPIImpl.HttpErrorHandler<>(HttpProfile.class))
                     .thenApply(HttpHelper.HttpOptional::getOrThrow)
                     .get();
-        } catch (InterruptedException | ExecutionException e) {
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException(e);
+        } catch (ExecutionException e) {
             throw new RuntimeException(e);
         }
     }
@@ -230,7 +248,10 @@ public class RemoteProfilesProvider extends ProfilesProvider {
                             .build(), new RequestFeatureHttpAPIImpl.HttpErrorHandler<>(HttpProfile.class))
                     .thenApply(HttpHelper.HttpOptional::getOrThrow)
                     .get();
-        } catch (InterruptedException | ExecutionException e) {
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException(e);
+        } catch (ExecutionException e) {
             throw new RuntimeException(e);
         }
     }
@@ -243,7 +264,10 @@ public class RemoteProfilesProvider extends ProfilesProvider {
                             .header("Authorization", "Bearer "+accessToken)
                             .build(), new RequestFeatureHttpAPIImpl.HttpErrorHandler<>(HttpFileUploadResponse.class))
                     .thenApply(HttpHelper.HttpOptional::getOrThrow).get();
-        } catch (InterruptedException | ExecutionException e) {
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException(e);
+        } catch (ExecutionException e) {
             throw new RuntimeException(e);
         }
     }

@@ -233,14 +233,17 @@ public class ProGuardComponent extends Component implements AutoCloseable, Recon
 
                     try {
                         process.waitFor();
-                    } catch (InterruptedException ignored) {
-
+                    } catch (InterruptedException e) {
+                        process.destroyForcibly();
+                        Thread.currentThread().interrupt();
+                        throw new RuntimeException("ProGuard build interrupted", e);
                     }
                     if (process.exitValue() != 0) {
                         throw new RuntimeException("ProGuard process return %d".formatted(process.exitValue()));
                     }
-                } catch (Exception e) {
+                } catch (IOException | RuntimeException e) {
                     logger.error(e);
+                    throw e;
                 }
             } else {
                 return null;

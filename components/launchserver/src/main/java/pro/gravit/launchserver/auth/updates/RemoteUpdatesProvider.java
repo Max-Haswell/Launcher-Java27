@@ -64,6 +64,7 @@ public class RemoteUpdatesProvider extends UpdatesProvider {
                     log.info("Uploaded release {}: {}", file.variant(), r.url());
                 }
             } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
                 throw new RuntimeException(e);
             }
         }

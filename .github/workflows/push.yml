@@ -66,6 +66,7 @@ jobs:
         run: |
           python3 scripts/apply_mirrorhelper_preflight.py
           python3 scripts/apply_mdns_client_fix.py
+          python3 scripts/apply_module_interrupt_fixes.py
           python3 -m unittest discover -s scripts -p 'test_*.py'
 
       - name: Build with Gradle
@@ -215,6 +216,8 @@ jobs:
           python scripts/apply_mirrorhelper_preflight.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/apply_mdns_client_fix.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/apply_module_interrupt_fixes.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s scripts -p 'test_*.py'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

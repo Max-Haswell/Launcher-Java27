@@ -93,8 +93,16 @@ public class MirrorManager {
                             .method(method, request == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(Launcher.gsonManager.gson.toJson(request)))
                             .uri(url.toURI())
                     .build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                logger.warn("JsonRequest {} returned HTTP {}", url, response.statusCode());
+                return null;
+            }
             return Launcher.gsonManager.gson.fromJson(response.body(), JsonElement.class);
-        } catch (IOException | URISyntaxException | InterruptedException e) {
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            logger.error("JsonRequest {} interrupted", url.toString(), e);
+            return null;
+        } catch (IOException | URISyntaxException e) {
             logger.error("JsonRequest {} failed({}: {})", url.toString(), e.getClass().getName(), e.getMessage());
             return null;
         }
@@ -113,17 +121,24 @@ public class MirrorManager {
     }
 
     private void downloadZip(URL url, Path dir) throws IOException {
+        Path root = dir.toAbsolutePath().normalize();
+        Files.createDirectory(root);
         try (ZipInputStream input = IOHelper.newZipInput(url)) {
-            Files.createDirectory(dir);
             for (ZipEntry entry = input.getNextEntry(); entry != null; entry = input.getNextEntry()) {
+                Path target = root.resolve(IOHelper.toPath(entry.getName())).normalize();
+                if (!target.startsWith(root)) {
+                    throw new IOException("ZIP entry escapes extraction directory: " + entry.getName());
+                }
                 if (entry.isDirectory()) {
-                    Files.createDirectory(dir.resolve(IOHelper.toPath(entry.getName())));
+                    Files.createDirectories(target);
                     continue;
                 }
-                // Unpack entry
-                String name = entry.getName();
-                logger.debug("Downloading file: '{}'", name);
-                IOHelper.transfer(input, dir.resolve(IOHelper.toPath(name)));
+                if (target.equals(root)) {
+                    throw new IOException("ZIP entry has no file name");
+                }
+                logger.debug("Downloading file: '{}'", entry.getName());
+                Files.createDirectories(target.getParent());
+                IOHelper.transfer(input, target);
             }
         }
     }

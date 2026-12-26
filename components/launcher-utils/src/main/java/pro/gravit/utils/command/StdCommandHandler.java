@@ -52,7 +52,8 @@ public class StdCommandHandler extends CommandHandler {
             try {
                 new ProcessBuilder("cmd", "/c", "cls").inheritIO().start().waitFor();
             } catch (InterruptedException ex) {
-                throw new IOException(ex);
+                Thread.currentThread().interrupt();
+                throw new IOException("Interrupted while clearing the console", ex);
             }
         } else {
             System.out.print("\033[H\033[2J");
