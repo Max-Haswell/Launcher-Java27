@@ -13,7 +13,10 @@ import pro.gravit.utils.helper.VerifyHelper;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.RandomAccessFile;
+import java.net.URLEncoder;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.InvalidPathException;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Clock;
@@ -21,13 +24,12 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoField;
 import java.time.temporal.TemporalAccessor;
 import java.time.temporal.UnsupportedTemporalTypeException;
 import java.util.Arrays;
 import java.util.Locale;
-import java.util.Objects;
-import java.util.regex.Pattern;
 
 import static io.netty.handler.codec.http.HttpMethod.GET;
 import static io.netty.handler.codec.http.HttpResponseStatus.*;
@@ -40,7 +42,6 @@ public class FileServerHandler extends SimpleChannelInboundHandler<FullHttpReque
     public static final int HTTP_CACHE_SECONDS = VerifyHelper.verifyInt(Integer.parseInt(System.getProperty("launcher.fileserver.cachesec", "60")), VerifyHelper.NOT_NEGATIVE, "HttpCache seconds should be positive");
     private static final boolean OLD_ALGO = Boolean.parseBoolean(System.getProperty("launcher.fileserver.oldalgo", "true"));
     private static final ContentType TYPE_PROBE = Arrays.stream(ContentType.values()).filter(e -> e.name().toLowerCase(Locale.US).equals(System.getProperty("launcher.fileserver.typeprobe", "nio"))).findFirst().orElse(ContentType.UNIVERSAL);
-    private static final Pattern ALLOWED_FILE_NAME = Pattern.compile("[^-\\._]?[^<>&\\\"]*");
 
     static {
         dateFormatter = DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US).withZone(ZoneId.of("UTC"));
@@ -57,47 +58,81 @@ public class FileServerHandler extends SimpleChannelInboundHandler<FullHttpReque
     }
 
     private static void sendListing(ChannelHandlerContext ctx, File dir, String dirPath, boolean showHidden) {
-        FullHttpResponse response = new DefaultFullHttpResponse(HTTP_1_1, OK);
-        response.headers().set(HttpHeaderNames.CONTENT_TYPE, "text/html; charset=UTF-8");
+        File[] files = dir.listFiles();
+        if (files == null) {
+            sendError(ctx, FORBIDDEN);
+            return;
+        }
 
+        String safeDirPath = escapeHtml(dirPath);
         StringBuilder buf = new StringBuilder()
                 .append("<!DOCTYPE html>\r\n")
                 .append("<html><head><meta charset='utf-8' /><title>")
                 .append("Listing of: ")
-                .append(dirPath)
+                .append(safeDirPath)
                 .append("</title></head><body>\r\n")
 
                 .append("<h3>Listing of: ")
-                .append(dirPath)
+                .append(safeDirPath)
                 .append("</h3>\r\n")
 
                 .append("<ul>")
                 .append("<li><a href=\"../\">..</a></li>\r\n");
 
-        for (File f : Objects.requireNonNull(dir.listFiles())) {
+        for (File f : files) {
             if ((f.isHidden() && !showHidden) || !f.canRead()) {
                 continue;
             }
 
             String name = f.getName();
-            if (!ALLOWED_FILE_NAME.matcher(name).matches()) {
-                continue;
-            }
+            String href = URLEncoder.encode(name, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
 
             buf.append("<li><a href=\"")
-                    .append(name)
+                    .append(href)
                     .append("\">")
-                    .append(name)
+                    .append(escapeHtml(name))
                     .append("</a></li>\r\n");
         }
 
         buf.append("</ul></body></html>\r\n");
+        FullHttpResponse response = new DefaultFullHttpResponse(HTTP_1_1, OK);
+        response.headers().set(HttpHeaderNames.CONTENT_TYPE, "text/html; charset=UTF-8");
         ByteBuf buffer = Unpooled.copiedBuffer(buf, CharsetUtil.UTF_8);
         response.content().writeBytes(buffer);
         buffer.release();
 
         // Close the connection as soon as the error message is sent.
         ctx.writeAndFlush(response).addListener(ChannelFutureListener.CLOSE);
+    }
+
+    static String escapeHtml(String value) {
+        return value.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
+    }
+
+    static boolean isNotModifiedSince(String ifModifiedSince, long fileLastModifiedMillis) {
+        try {
+            TemporalAccessor date = dateFormatter.parse(ifModifiedSince);
+            return date.getLong(ChronoField.INSTANT_SECONDS) == fileLastModifiedMillis / 1000;
+        } catch (DateTimeParseException | UnsupportedTemporalTypeException ignored) {
+            return false;
+        }
+    }
+
+    static Path resolvePathWithinBase(Path base, String relativePath) throws java.io.IOException {
+        Path realBase = base.toRealPath();
+        Path candidate = realBase.resolve(relativePath).normalize();
+        if (!candidate.startsWith(realBase)) {
+            throw new AccessDeniedException(candidate.toString());
+        }
+        Path realCandidate = candidate.toRealPath();
+        if (!realCandidate.startsWith(realBase)) {
+            throw new AccessDeniedException(realCandidate.toString());
+        }
+        return realCandidate;
     }
 
     private static void sendRedirect(ChannelHandlerContext ctx, String newUri) {
@@ -197,10 +232,14 @@ public class FileServerHandler extends SimpleChannelInboundHandler<FullHttpReque
             return;
         }
 
-        Path basePath = base.toAbsolutePath().normalize();
-        Path resolved = basePath.resolve(path).toAbsolutePath().normalize();
-        if (!resolved.startsWith(basePath)) {
+        Path resolved;
+        try {
+            resolved = resolvePathWithinBase(base, path);
+        } catch (AccessDeniedException e) {
             sendError(ctx, FORBIDDEN);
+            return;
+        } catch (NoSuchFileException e) {
+            sendError(ctx, NOT_FOUND);
             return;
         }
         File file = resolved.toFile();
@@ -227,20 +266,11 @@ public class FileServerHandler extends SimpleChannelInboundHandler<FullHttpReque
 
         // Cache Validation
         String ifModifiedSince = request.headers().get(HttpHeaderNames.IF_MODIFIED_SINCE);
-        if (ifModifiedSince != null && !ifModifiedSince.isEmpty()) {
-            TemporalAccessor ifModifiedSinceDate = dateFormatter.parse(ifModifiedSince);
-
-            // Only compare up to the second because the datetime format we send to the client
-            // does not have milliseconds
-            try {
-                long ifModifiedSinceDateSeconds = ifModifiedSinceDate.getLong(ChronoField.INSTANT_SECONDS);
-                long fileLastModifiedSeconds = file.lastModified() / 1000;
-                if (ifModifiedSinceDateSeconds == fileLastModifiedSeconds) {
-                    sendNotModified(ctx);
-                    return;
-                }
-            } catch (UnsupportedTemporalTypeException ignored) {
-            }
+        // HTTP dates have second precision; ignore malformed client headers and send the file normally.
+        if (ifModifiedSince != null && !ifModifiedSince.isEmpty()
+                && isNotModifiedSince(ifModifiedSince, file.lastModified())) {
+            sendNotModified(ctx);
+            return;
         }
 
         RandomAccessFile raf;
