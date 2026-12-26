@@ -4,21 +4,89 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.net.ssl.SSLSession;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HttpHelperTest {
+    @Test
+    void rejectsNonJsonResponseAndClosesItsBody() {
+        AtomicBoolean bodyClosed = new AtomicBoolean();
+        InputStream body = new InputStream() {
+            @Override
+            public int read() {
+                return -1;
+            }
+
+            @Override
+            public void close() {
+                bodyClosed.set(true);
+            }
+        };
+        HttpResponse<InputStream> response = new HttpResponse<>() {
+            @Override
+            public int statusCode() {
+                return 502;
+            }
+
+            @Override
+            public HttpRequest request() {
+                return null;
+            }
+
+            @Override
+            public Optional<HttpResponse<InputStream>> previousResponse() {
+                return Optional.empty();
+            }
+
+            @Override
+            public HttpHeaders headers() {
+                return HttpHeaders.of(Map.of("Content-Type", List.of("text/html")), (name, value) -> true);
+            }
+
+            @Override
+            public InputStream body() {
+                return body;
+            }
+
+            @Override
+            public Optional<SSLSession> sslSession() {
+                return Optional.empty();
+            }
+
+            @Override
+            public URI uri() {
+                return URI.create("https://example.invalid/");
+            }
+
+            @Override
+            public HttpClient.Version version() {
+                return HttpClient.Version.HTTP_1_1;
+            }
+        };
+
+        assertThrows(RuntimeException.class, () -> new HttpHelper.BasicJsonHttpErrorHandler<>(Object.class).apply(response));
+        assertTrue(bodyClosed.get());
+    }
+
     @Test
     void synchronousSendRestoresInterruptStatus() throws Exception {
         CountDownLatch requestReceived = new CountDownLatch(1);
@@ -51,8 +119,8 @@ class HttpHelperTest {
                     .build();
             try {
                 HttpHelper.send(HttpClient.newHttpClient(), request, response -> {
-                    try (var body = response.body()) {
-                        body.transferTo(java.io.OutputStream.nullOutputStream());
+                    try (var responseBody = response.body()) {
+                        responseBody.transferTo(java.io.OutputStream.nullOutputStream());
                     } catch (IOException e) {
                         throw new RuntimeException(e);
                     }

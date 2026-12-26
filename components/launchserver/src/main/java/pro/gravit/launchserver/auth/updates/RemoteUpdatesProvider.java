@@ -4,7 +4,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import pro.gravit.launcher.base.Launcher;
 import pro.gravit.launcher.core.api.features.CoreFeatureAPI;
-import pro.gravit.utils.helper.IOHelper;
 import pro.gravit.utils.helper.SecurityHelper;
 
 import java.io.*;
@@ -43,29 +42,34 @@ public class RemoteUpdatesProvider extends UpdatesProvider {
                 output.write("--\r\n".getBytes(StandardCharsets.UTF_8));
                 postFileData = output.toByteArray();
             }
-            byte[] bytes = IOHelper.read(file.path());
             try {
                 var result = client.send(HttpRequest.newBuilder()
                         .uri(URI.create(baseUrl.concat("/updates/upload/"+file.variant().toString())))
                         .POST(HttpRequest.BodyPublishers.concat(HttpRequest.BodyPublishers.ofByteArray(preFileData),
-                                HttpRequest.BodyPublishers.ofByteArray(bytes),
+                                HttpRequest.BodyPublishers.ofFile(file.path()),
                                 HttpRequest.BodyPublishers.ofByteArray(postFileData)))
                         .header("Authorization", "Bearer "+accessToken)
                         .header("Content-Type", "multipart/form-data; boundary=\""+boundary+"\"")
                         .header("Accept", "application/json")
                         .build(), HttpResponse.BodyHandlers.ofByteArray());
                 if(result.statusCode() < 200 || result.statusCode() >= 300) {
-                    log.error("Failed to upload new release with code {}: {}", result.statusCode(), new String(result.body(), StandardCharsets.UTF_8));
-                } else {
-                    LauncherArtifactUploaded r;
-                    try(Reader reader = new InputStreamReader(new ByteArrayInputStream(result.body()), StandardCharsets.UTF_8)) {
-                        r = Launcher.gsonManager.gson.fromJson(reader, LauncherArtifactUploaded.class);
-                    }
-                    log.info("Uploaded release {}: {}", file.variant(), r.url());
+                    String errorBody = new String(result.body(), StandardCharsets.UTF_8);
+                    log.error("Failed to upload new release with code {}: {}", result.statusCode(), errorBody);
+                    throw new IOException("Failed to upload release %s: HTTP %d".formatted(file.variant(), result.statusCode()));
                 }
+                LauncherArtifactUploaded uploaded;
+                try(Reader reader = new InputStreamReader(new ByteArrayInputStream(result.body()), StandardCharsets.UTF_8)) {
+                    uploaded = Launcher.gsonManager.gson.fromJson(reader, LauncherArtifactUploaded.class);
+                } catch (RuntimeException e) {
+                    throw new IOException("Invalid upload response for " + file.variant(), e);
+                }
+                if(uploaded == null || uploaded.url() == null || uploaded.url().isBlank()) {
+                    throw new IOException("Upload response did not contain an artifact URL for " + file.variant());
+                }
+                log.info("Uploaded release {}: {}", file.variant(), uploaded.url());
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                throw new RuntimeException(e);
+                throw new IOException("Release upload interrupted", e);
             }
         }
     }

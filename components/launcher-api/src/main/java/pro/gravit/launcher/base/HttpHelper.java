@@ -75,6 +75,11 @@ public final class HttpHelper {
                     .orElse("unknown");
 
             if (!contentType.toLowerCase(Locale.ROOT).contains("json")) {
+                try {
+                    response.body().close();
+                } catch (IOException e) {
+                    throw new RuntimeException("Failed to close non-JSON HTTP response body", e);
+                }
                 throw new RuntimeException(
                         "Expected a JSON response, but the server returned Content-Type '%s' (HTTP %d)."
                                 .formatted(contentType, response.statusCode())
