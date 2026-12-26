@@ -2,7 +2,6 @@ package pro.gravit.launcher.base.request.websockets;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import pro.gravit.launcher.base.Launcher;
 import pro.gravit.launcher.base.request.Request;
 import pro.gravit.launcher.base.request.RequestException;
 import pro.gravit.launcher.base.request.RequestService;
@@ -30,14 +29,10 @@ public class OfflineRequestService implements RequestService {
             future.completeExceptionally(new RequestException(String.format("Offline mode not support '%s'", request.getType())));
             return future;
         }
-        if (true) {
-            logger.info("Request {}: {}", request.getType(), Launcher.gsonManager.gson.toJson(request));
-        }
+        logger.debug("Processing offline request {}", request.getType());
         try {
             T event = processor.process(request);
-            if (true) {
-                logger.info("Response {}: {}", event.getType(), Launcher.gsonManager.gson.toJson(event));
-            }
+            logger.debug("Completed offline request {}", event.getType());
             future.complete(event);
         } catch (Throwable e) {
             if (e instanceof RequestException) {
