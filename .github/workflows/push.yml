@@ -62,8 +62,11 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Apply MirrorHelper submodule patches
-        run: python3 scripts/apply_mirrorhelper_preflight.py
+      - name: Apply submodule source fixes
+        run: |
+          python3 scripts/apply_mirrorhelper_preflight.py
+          python3 scripts/apply_mdns_client_fix.py
+          python3 -m unittest discover -s scripts -p 'test_*.py'
 
       - name: Build with Gradle
         run: ./gradlew -PreleaseVersion=${{ env.RELEASE_VERSION }} build
@@ -206,6 +209,15 @@ jobs:
           Push-Location components/launchserver
           wix extension add WixToolset.Util.wixext/4.0.5
           Pop-Location
+      - name: Apply submodule source fixes and test patch scripts
+        shell: pwsh
+        run: |
+          python scripts/apply_mirrorhelper_preflight.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/apply_mdns_client_fix.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s scripts -p 'test_*.py'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build and run Windows-aware tests
         shell: pwsh
         run: |
