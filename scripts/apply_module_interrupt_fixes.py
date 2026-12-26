@@ -3,37 +3,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PATCHES = {
-    "modules/OpenSSLSignCode_module/src/main/java/pro/gravit/launchermodules/osslsigncode/SigntoolTask.java": (
-        """        try {
-            process.waitFor();
-        } catch (InterruptedException ignored) {
-        }
-""",
-        """        try {
-            process.waitFor();
-        } catch (InterruptedException e) {
-            process.destroyForcibly();
-            Thread.currentThread().interrupt();
-            throw new IOException("Interrupted while signing executable with signtool", e);
-        }
-""",
-    ),
-    "modules/OpenSSLSignCode_module/src/main/java/pro/gravit/launchermodules/osslsigncode/OSSLSignTask.java": (
-        """        try {
-            process.waitFor();
-        } catch (InterruptedException ignored) {
-
-        }
-""",
-        """        try {
-            process.waitFor();
-        } catch (InterruptedException e) {
-            process.destroyForcibly();
-            Thread.currentThread().interrupt();
-            throw new IOException("Interrupted while signing executable with osslsigncode", e);
-        }
-""",
-    ),
     "modules/MojangSupport_module/src/main/java/pro/gravit/launchermodules/mojangsupport/MicrosoftAuthCoreProvider.java": (
         """        } catch (InterruptedException e) {
             throw new RuntimeException(e);
