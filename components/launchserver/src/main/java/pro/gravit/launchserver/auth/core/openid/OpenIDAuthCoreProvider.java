@@ -25,7 +25,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 public class OpenIDAuthCoreProvider extends AuthCoreProvider {
 
@@ -41,7 +40,7 @@ public class OpenIDAuthCoreProvider extends AuthCoreProvider {
 
     @Override
     public List<GetAvailabilityAuthRequestEvent.AuthAvailabilityDetails> getDetails(Client client) {
-        return openIDAuthenticator.getDetails();
+        return openIDAuthenticator.getDetails(client);
     }
 
     @Override
@@ -64,7 +63,7 @@ public class OpenIDAuthCoreProvider extends AuthCoreProvider {
         var tokens = openIDAuthenticator.refreshAccessToken(oldRefreshToken);
         var accessToken = tokens.accessToken();
         var refreshToken = tokens.refreshToken();
-        long expiresIn = TimeUnit.SECONDS.toMillis(tokens.accessTokenExpiresIn());
+        long expiresIn = tokens.accessTokenExpiresIn();
 
         UserSession session;
         try {
@@ -85,7 +84,7 @@ public class OpenIDAuthCoreProvider extends AuthCoreProvider {
         }
         var authCodePassword = (AuthCodePassword) password;
 
-        var tokens = openIDAuthenticator.authorize(authCodePassword);
+        var tokens = openIDAuthenticator.authorize(authCodePassword, context.client);
 
         var accessToken = tokens.accessToken();
         var refreshToken = tokens.refreshToken();

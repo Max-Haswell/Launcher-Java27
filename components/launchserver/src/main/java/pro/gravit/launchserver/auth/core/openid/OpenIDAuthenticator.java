@@ -13,6 +13,7 @@ import pro.gravit.launchserver.auth.AuthException;
 import pro.gravit.launchserver.auth.core.AuthCoreProvider;
 import pro.gravit.launchserver.auth.core.User;
 import pro.gravit.launchserver.auth.core.UserSession;
+import pro.gravit.launchserver.socket.Client;
 import pro.gravit.utils.helper.CommonHelper;
 import pro.gravit.utils.helper.QueryHelper;
 
@@ -32,6 +33,7 @@ public class OpenIDAuthenticator {
     private static final HttpClient CLIENT = HttpClient.newBuilder().build();
     private final OpenIDConfig openIDConfig;
     private final JwtParser jwtParser;
+    private final OpenIDStateStore stateStore = new OpenIDStateStore();
 
     public OpenIDAuthenticator(OpenIDConfig openIDConfig) {
         this.openIDConfig = openIDConfig;
@@ -43,8 +45,8 @@ public class OpenIDAuthenticator {
                 .build();
     }
 
-    public List<GetAvailabilityAuthRequestEvent.AuthAvailabilityDetails> getDetails() {
-        var state = UUID.randomUUID().toString();
+    public List<GetAvailabilityAuthRequestEvent.AuthAvailabilityDetails> getDetails(Client client) {
+        var state = stateStore.issue(client);
         var uri = QueryBuilder.get(openIDConfig.authorizationEndpoint())
                 .addQuery("response_type", "code")
                 .addQuery("client_id", openIDConfig.clientId())
@@ -98,10 +100,14 @@ public class OpenIDAuthenticator {
         return new OpenIDUserSession(user, accessToken, expiresIn);
     }
 
-    public TokenResponse authorize(AuthCodePassword authCode) throws IOException {
+    public TokenResponse authorize(AuthCodePassword authCode, Client client) throws IOException {
         var uri = URI.create(authCode.uri);
         var queries = QueryHelper.splitUriQuery(uri);
 
+        String state = CommonHelper.multimapFirstOrNullValue("state", queries);
+        if (!stateStore.consume(client, state)) {
+            throw new AuthException("Invalid or expired OpenID state");
+        }
         String code = CommonHelper.multimapFirstOrNullValue("code", queries);
         String error = CommonHelper.multimapFirstOrNullValue("error", queries);
         String errorDescription = CommonHelper.multimapFirstOrNullValue("error_description", queries);

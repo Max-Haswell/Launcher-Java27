@@ -151,8 +151,8 @@ public class OptionalView {
         if (file.dependencies != null) {
             for (OptionalFile dep : file.dependencies) {
                 OptionalFileInstallInfo installInfo = this.installInfo.get(dep);
-                if (installInfo != null && !installInfo.isManual) {
-                    disable(file, callback);
+                if (installInfo != null && !installInfo.isManual && !isRequiredByEnabledFile(dep)) {
+                    disable(dep, callback);
                 }
             }
         }
@@ -161,6 +161,15 @@ public class OptionalView {
                 enable(file.group[0], false, callback);
             }
         }
+    }
+
+    private boolean isRequiredByEnabledFile(OptionalFile dependency) {
+        for (OptionalFile enabledFile : enabled) {
+            if (enabledFile.dependencies != null && contains(dependency, enabledFile.dependencies)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean contains(OptionalFile file, OptionalFile[] array) {
