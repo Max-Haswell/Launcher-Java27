@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JavaHelperTest {
     @TempDir
@@ -46,6 +45,6 @@ class JavaHelperTest {
 
         assertEquals(1, results.size());
         assertEquals(installation, results.getFirst().jvmDir);
-        assertTrue(javaPaths.contains(installation.toAbsolutePath().toString()));
+        assertEquals(installation.toRealPath(), Path.of(javaPaths.getFirst()));
     }
 }
