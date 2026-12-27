@@ -189,10 +189,10 @@ public class ClientDownloadImpl {
         List<Downloader.SizedFile> files = new ArrayList<>();
         mismatch.walk(File.separator, (path, name, entry) -> {
             if(entry.getType() == HashedEntry.Type.DIR) {
-                var dirPath = dir.resolve(path);
                 try {
-                    if(!Files.exists(dirPath)) {
-                        Files.createDirectory(dirPath);
+                    Path dirPath = resolveTargetPath(dir, path);
+                    if (!Files.exists(dirPath)) {
+                        Files.createDirectories(dirPath);
                     } else if (!Files.isDirectory(dirPath)) {
                         throw new IOException(String.format("%s is not a directory", path));
                     }
@@ -210,6 +210,29 @@ public class ClientDownloadImpl {
             return HashedDir.WalkAction.CONTINUE;
         });
         return files;
+    }
+
+    static Path resolveTargetPath(Path targetDir, String relativePath) throws IOException {
+        if (targetDir == null || relativePath == null || relativePath.isBlank()) {
+            throw new IOException("Download target directory and relative path must be specified");
+        }
+        Path root = targetDir.toAbsolutePath().normalize();
+        Path relative = Path.of(relativePath);
+        if (relative.isAbsolute()) {
+            throw new IOException("Download directory path must be relative to the target directory: " + relativePath);
+        }
+        Path resolved = root.resolve(relative).normalize();
+        if (resolved.equals(root) || !resolved.startsWith(root)) {
+            throw new IOException("Download directory path escapes the target directory: " + relativePath);
+        }
+        Path current = root;
+        for (Path component : root.relativize(resolved)) {
+            current = current.resolve(component);
+            if (Files.isSymbolicLink(current)) {
+                throw new IOException("Download directory path traverses a symbolic link: " + current);
+            }
+        }
+        return resolved;
     }
 
     private void deleteExtraDir(Path subDir, HashedDir subHDir, boolean deleteDir) throws IOException {
@@ -233,11 +256,15 @@ public class ClientDownloadImpl {
         }
     }
 
-    private Function<String, String> makePathRemapperFunction(LinkedList<PathRemapperData> map) {
+    static Function<String, String> makePathRemapperFunction(LinkedList<PathRemapperData> map) {
         return (path) -> {
-            for(var e : map) {
-                if(path.startsWith(e.key)) {
+            for (var e : map) {
+                String sourcePath = e.key.endsWith("/") ? e.key.substring(0, e.key.length() - 1) : e.key;
+                if (path.equals(sourcePath)) {
                     return e.value;
+                }
+                if (path.startsWith(sourcePath + "/")) {
+                    return e.value + path.substring(sourcePath.length());
                 }
             }
             return path;
@@ -264,7 +291,7 @@ public class ClientDownloadImpl {
         return pathRemapper;
     }
 
-    private record PathRemapperData(String key, String value) {
+    record PathRemapperData(String key, String value) {
     }
 
     record AssetData(ProfileFeatureAPI.UpdateInfo updateInfo, AssetIndexHelper.AssetIndex index) {

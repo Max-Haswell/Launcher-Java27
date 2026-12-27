@@ -208,13 +208,23 @@ public class Downloader {
     }
 
     public CompletableFuture<Void> downloadFile(String url, Path path, DownloadCallback callback, ExecutorService executor) throws Exception {
-        return downloadFiles(new ArrayList<>(List.of(new SizedFile(url, path.getFileName().toString()))), null,
-                path.getParent(), callback, executor, 1);
+        Path absolutePath = path.toAbsolutePath().normalize();
+        Path fileName = absolutePath.getFileName();
+        if (fileName == null) {
+            throw new IllegalArgumentException("Download target must be a file: " + path);
+        }
+        return downloadFiles(new ArrayList<>(List.of(new SizedFile(url, fileName.toString()))), null,
+                absolutePath.getParent(), callback, executor, 1);
     }
 
     public CompletableFuture<Void> downloadFile(String url, Path path, long size, DownloadCallback callback, ExecutorService executor) throws Exception {
-        return downloadFiles(new ArrayList<>(List.of(new SizedFile(url, path.getFileName().toString(), size))), null,
-                path.getParent(), callback, executor, 1);
+        Path absolutePath = path.toAbsolutePath().normalize();
+        Path fileName = absolutePath.getFileName();
+        if (fileName == null) {
+            throw new IllegalArgumentException("Download target must be a file: " + path);
+        }
+        return downloadFiles(new ArrayList<>(List.of(new SizedFile(url, fileName.toString(), size))), null,
+                absolutePath.getParent(), callback, executor, 1);
     }
 
     public CompletableFuture<Void> downloadFiles(List<SizedFile> files, String baseURL, Path targetDir, DownloadCallback callback, ExecutorService executor, int threads) throws Exception {
@@ -307,7 +317,8 @@ public class Downloader {
                     return null;
                 }).thenAccept(consumerObject.next);
             } catch (Exception exception) {
-                logger.error("", exception);
+                logger.error("Failed to start download for {}", file.filePath, exception);
+                cancelEarly.run();
                 future.completeExceptionally(exception);
             }
         };
@@ -319,8 +330,11 @@ public class Downloader {
     }
 
     protected DownloadTask sendAsync(SizedFile file, URI baseUri, Path targetDir, DownloadCallback callback) throws Exception {
-        IOHelper.createParentDirs(targetDir.resolve(file.filePath));
-        ProgressTrackingBodyHandler<Path> bodyHandler = makeBodyHandler(targetDir.resolve(file.filePath), callback);
+        Path targetPath = resolveTargetPath(targetDir, file.filePath);
+        IOHelper.createParentDirs(targetPath);
+        // Recheck after creating directories so a pre-existing symbolic link cannot redirect the write.
+        targetPath = resolveTargetPath(targetDir, file.filePath);
+        ProgressTrackingBodyHandler<Path> bodyHandler = makeBodyHandler(targetPath, callback);
         CompletableFuture<HttpResponse<Path>> future = client.sendAsync(makeHttpRequest(baseUri, file.urlPath), bodyHandler);
         AtomicReference<DownloadTask> task = new AtomicReference<>(null);
         task.set(new DownloadTask(bodyHandler, null /* fix NPE (future already completed) */));
@@ -330,6 +344,29 @@ public class Downloader {
                     return e;
                 });
         return task.get();
+    }
+
+    private static Path resolveTargetPath(Path targetDir, String filePath) throws IOException {
+        if (targetDir == null || filePath == null || filePath.isBlank()) {
+            throw new IOException("Download target directory and file path must be specified");
+        }
+        Path root = targetDir.toAbsolutePath().normalize();
+        Path relativePath = Path.of(filePath);
+        if (relativePath.isAbsolute()) {
+            throw new IOException("Download file path must be relative to the target directory: " + filePath);
+        }
+        Path resolvedPath = root.resolve(relativePath).normalize();
+        if (resolvedPath.equals(root) || !resolvedPath.startsWith(root)) {
+            throw new IOException("Download file path escapes the target directory: " + filePath);
+        }
+        Path current = root;
+        for (Path component : root.relativize(resolvedPath)) {
+            current = current.resolve(component);
+            if (java.nio.file.Files.isSymbolicLink(current)) {
+                throw new IOException("Download file path traverses a symbolic link: " + current);
+            }
+        }
+        return resolvedPath;
     }
 
     public static URI makeURI(URI baseUri, String filePath) throws URISyntaxException {

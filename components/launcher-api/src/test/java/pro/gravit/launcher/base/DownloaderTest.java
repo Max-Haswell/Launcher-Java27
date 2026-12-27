@@ -113,6 +113,51 @@ class DownloaderTest {
     }
 
     @Test
+    void rejectsDownloadPathsThatEscapeTheTargetDirectory() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        AtomicInteger requestCount = new AtomicInteger();
+        server.createContext("/escape", exchange -> {
+            requestCount.incrementAndGet();
+            respond(exchange, 200, "must not be downloaded");
+        });
+        server.start();
+        try {
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+            String escapedName = "outside-" + java.util.UUID.randomUUID() + ".bin";
+            var future = Downloader.newDownloader(executor).downloadFiles(
+                    List.of(new Downloader.SizedFile("/escape", "../" + escapedName)),
+                    baseUrl, tempDirectory, null, executor, 1);
+
+            ExecutionException failure = assertThrows(ExecutionException.class,
+                    () -> future.get(5, TimeUnit.SECONDS));
+            assertTrue(failure.getCause().getMessage().contains("escapes the target directory"));
+            assertEquals(0, requestCount.get(), "invalid paths must be rejected before making a request");
+            assertTrue(!java.nio.file.Files.exists(tempDirectory.getParent().resolve(escapedName)));
+        } finally {
+            server.stop(0);
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void acceptsBareRelativeTargetForSingleFileDownload() throws Exception {
+        HttpServer server = startServer();
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Path target = Path.of("downloader-test-" + java.util.UUID.randomUUID() + ".bin");
+        try {
+            String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/ok-one";
+            Downloader downloader = Downloader.newDownloader(executor);
+            downloader.downloadFile(url, target, null, executor).get(10, TimeUnit.SECONDS);
+            assertEquals("one", java.nio.file.Files.readString(target));
+        } finally {
+            java.nio.file.Files.deleteIfExists(target);
+            server.stop(0);
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void rejectsNonPositiveWorkerCount() throws Exception {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
