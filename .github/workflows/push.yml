@@ -92,7 +92,6 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_SHA: ${{ github.sha }}
           PREVIOUS_TAG: ${{ env.PREVIOUS_TAG }}
-          RELEASE_TAG: ${{ env.RELEASE_TAG }}
         run: |
           python3 - <<'PY'
           import os
@@ -103,10 +102,8 @@ jobs:
           repository = os.environ["GITHUB_REPOSITORY"]
           commit = os.environ["GITHUB_SHA"]
           version = os.environ["RELEASE_VERSION"]
-          tag = os.environ["RELEASE_TAG"]
           previous = os.environ.get("PREVIOUS_TAG", "")
           archive = f"LaunchServerBuild-v{version}.zip"
-          checksum = subprocess.check_output(["sha256sum", f"artifacts/{archive}"], text=True).split()[0]
           revision_range = f"{previous}..{commit}" if previous else commit
           history_args = ["git", "log", "--no-merges", "--format=%h%x1f%s%x1f%b%x1e"]
           if not previous:
@@ -155,14 +152,7 @@ jobs:
               f"1. Скачайте архив `{archive}` из раздела файлов релиза.",
               "2. Распакуйте его в каталог установки LaunchServer.",
               "3. При обновлении остановите сервер и заранее сохраните резервную копию конфигурации и пользовательских данных.",
-              "",
-              "## Файлы релиза",
-              "",
-              f"- `{archive}`",
-              f"  - SHA-256: `{checksum}`",
           ]
-          if previous:
-              body.extend(["", f"**Полный список изменений:** [{previous}...{tag}](https://github.com/{repository}/compare/{previous}...{tag})"])
           Path("artifacts/RELEASE_NOTES.md").write_text("\n".join(body) + "\n", encoding="utf-8")
           PY
 
