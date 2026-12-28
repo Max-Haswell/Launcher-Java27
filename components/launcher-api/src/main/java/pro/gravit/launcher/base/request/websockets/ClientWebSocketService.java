@@ -10,6 +10,7 @@ import pro.gravit.launcher.base.events.request.*;
 import pro.gravit.launcher.core.hasher.HashedEntry;
 import pro.gravit.launcher.core.hasher.HashedEntryAdapter;
 import pro.gravit.launcher.base.profiles.ClientProfile;
+import pro.gravit.launcher.base.profiles.PlayerProfile;
 import pro.gravit.launcher.base.profiles.optional.actions.OptionalAction;
 import pro.gravit.launcher.base.profiles.optional.triggers.OptionalTrigger;
 import pro.gravit.launcher.base.request.WebSocketEvent;
@@ -47,6 +48,7 @@ public abstract class ClientWebSocketService extends ClientJSONPoint {
     public static void appendTypeAdapters(GsonBuilder builder) {
         builder.registerTypeAdapter(HashedEntry.class, new HashedEntryAdapter());
         builder.registerTypeAdapter(ClientProfile.Version.class, new ClientProfile.Version.GsonSerializer());
+        builder.registerTypeAdapter(PlayerProfile.class, new PlayerProfile.GsonSerializer());
         builder.registerTypeAdapter(WebSocketEvent.class, new UniversalJsonAdapter<>(ClientWebSocketService.results));
         builder.registerTypeAdapter(WebSocketRequest.class, new UniversalJsonAdapter<>(ClientWebSocketService.requests));
         builder.registerTypeAdapter(AuthRequest.AuthPasswordInterface.class, new UniversalJsonAdapter<>(AuthRequest.providers));
