@@ -61,6 +61,30 @@ class RequestFeatureHttpAPIImplTest {
     }
 
     @Test
+    void failedUserFetchAfterRestoreClearsTheRestoredToken() throws Exception {
+        AtomicInteger currentUserRequests = new AtomicInteger();
+        ExecutorService serverExecutor = Executors.newSingleThreadExecutor();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.setExecutor(serverExecutor);
+        server.createContext("/auth/currentuser", exchange -> {
+            currentUserRequests.incrementAndGet();
+            sendJson(exchange, 401, "{\"code\":\"unauthorized\",\"error\":\"Token expired\"}");
+        });
+        server.start();
+        try {
+            RequestFeatureHttpAPIImpl api = new RequestFeatureHttpAPIImpl(
+                    "http://127.0.0.1:" + server.getAddress().getPort());
+
+            assertThrows(CompletionException.class, () -> api.restore("expired-token", true).join());
+            assertThrows(CompletionException.class, () -> api.getCurrentUser().join());
+            assertEquals(1, currentUserRequests.get(), "the second call must fail locally as unauthorized");
+        } finally {
+            server.stop(0);
+            serverExecutor.shutdownNow();
+        }
+    }
+
+    @Test
     void failedUserFetchAfterAuthenticationClearsTheNewlyStoredToken() throws Exception {
         AtomicInteger currentUserRequests = new AtomicInteger();
         ExecutorService serverExecutor = Executors.newSingleThreadExecutor();

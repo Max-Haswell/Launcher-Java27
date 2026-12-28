@@ -139,7 +139,11 @@ public class RequestMicrosoftAPIImpl implements CoreFeatureAPI, AuthFeatureAPI, 
         if (!fetchUser) {
             return CompletableFuture.completedFuture(null);
         }
-        return getCurrentUser();
+        return getCurrentUser().whenComplete((user, throwable) -> {
+            if (throwable != null) {
+                authDataRef.compareAndSet(authData, null);
+            }
+        });
     }
 
     @Override

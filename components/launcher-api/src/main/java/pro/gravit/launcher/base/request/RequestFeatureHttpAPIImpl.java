@@ -132,9 +132,14 @@ public class RequestFeatureHttpAPIImpl implements AuthFeatureAPI, UserFeatureAPI
 
     @Override
     public CompletableFuture<SelfUser> restore(String accessToken, boolean fetchUser) {
-        authDataRef.set(new HttpAuthData(accessToken, null, 0));
+        HttpAuthData authData = new HttpAuthData(accessToken, null, 0);
+        authDataRef.set(authData);
         if(fetchUser) {
-            return getCurrentUser();
+            return getCurrentUser().whenComplete((user, throwable) -> {
+                if (throwable != null) {
+                    authDataRef.compareAndSet(authData, null);
+                }
+            });
         } else {
             return CompletableFuture.completedFuture(null);
         }
