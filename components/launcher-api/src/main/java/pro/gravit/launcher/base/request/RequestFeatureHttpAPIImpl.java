@@ -102,8 +102,15 @@ public class RequestFeatureHttpAPIImpl implements AuthFeatureAPI, UserFeatureAPI
         }
         return HttpHelper.sendAsync(client, requestBuilder
                 .build(), new HttpErrorHandler<>(HttpAuthData.class)).thenCompose(result -> {
-            authDataRef.set(result.getOrThrow());
-            return getCurrentUser().thenApply((selfUser) -> new AuthResponse(selfUser, result.result()));
+            HttpAuthData authData = result.getOrThrow();
+            authDataRef.set(authData);
+            return getCurrentUser()
+                    .thenApply(selfUser -> new AuthResponse(selfUser, authData))
+                    .whenComplete((response, throwable) -> {
+                        if (throwable != null) {
+                            authDataRef.compareAndSet(authData, null);
+                        }
+                    });
         });
     }
 

@@ -5,6 +5,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import pro.gravit.launcher.base.Launcher;
+import pro.gravit.launcher.core.api.method.password.AuthPlainPassword;
 import pro.gravit.launcher.core.managers.GsonManager;
 
 import java.io.IOException;
@@ -16,6 +17,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -52,6 +54,33 @@ class RequestFeatureHttpAPIImplTest {
             var user = api.restore("launcher-game-token", true).join();
 
             assertEquals("launcher-game-token", user.getAccessToken());
+        } finally {
+            server.stop(0);
+            serverExecutor.shutdownNow();
+        }
+    }
+
+    @Test
+    void failedUserFetchAfterAuthenticationClearsTheNewlyStoredToken() throws Exception {
+        AtomicInteger currentUserRequests = new AtomicInteger();
+        ExecutorService serverExecutor = Executors.newSingleThreadExecutor();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.setExecutor(serverExecutor);
+        server.createContext("/auth/authorize", exchange -> sendJson(exchange, 200,
+                "{\"accessToken\":\"access-token\",\"refreshToken\":\"refresh-token\",\"expireSeconds\":3600}"));
+        server.createContext("/auth/currentuser", exchange -> {
+            currentUserRequests.incrementAndGet();
+            sendJson(exchange, 500, "{\"code\":\"server_error\",\"error\":\"Failed to load user\"}");
+        });
+        server.start();
+        try {
+            RequestFeatureHttpAPIImpl api = new RequestFeatureHttpAPIImpl(
+                    "http://127.0.0.1:" + server.getAddress().getPort());
+
+            assertThrows(CompletionException.class,
+                    () -> api.auth("TestPlayer", new AuthPlainPassword("password")).join());
+            assertThrows(CompletionException.class, () -> api.getCurrentUser().join());
+            assertEquals(1, currentUserRequests.get(), "the second call must fail locally as unauthorized");
         } finally {
             server.stop(0);
             serverExecutor.shutdownNow();
@@ -113,6 +142,15 @@ class RequestFeatureHttpAPIImplTest {
         } finally {
             server.stop(0);
             serverExecutor.shutdownNow();
+        }
+    }
+
+    private static void sendJson(HttpExchange exchange, int statusCode, String body) throws IOException {
+        byte[] response = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.sendResponseHeaders(statusCode, response.length);
+        try (var output = exchange.getResponseBody()) {
+            output.write(response);
         }
     }
 
