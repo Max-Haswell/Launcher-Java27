@@ -7,6 +7,8 @@ import pro.gravit.launcher.base.profiles.optional.OptionalView;
 
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -40,6 +42,20 @@ class OptionalViewTest {
         assertFalse(view.isEnabled(firstFeature));
         assertTrue(view.isEnabled(secondFeature));
         assertTrue(view.isEnabled(dependency));
+    }
+
+    @Test
+    void fixesNewConflictsWithoutMutatingTheSetBeingTraversed() {
+        OptionalFile first = optional("first");
+        OptionalFile second = optional("second");
+        OptionalView view = createView(first, second);
+        view.enabled = new LinkedHashSet<>(List.of(first, second));
+        first.conflict = new OptionalFile[]{second};
+
+        view.fixDependencies();
+
+        assertTrue(view.isEnabled(first));
+        assertFalse(view.isEnabled(second));
     }
 
     @Test

@@ -87,7 +87,10 @@ public class OptionalView {
                 enable(file.group[0], false, null);
             }
         }
-        for (OptionalFile file : enabled) {
+        for (OptionalFile file : new java.util.ArrayList<>(enabled)) {
+            if (!enabled.contains(file)) {
+                continue;
+            }
             if (file.dependencies != null) {
                 for (OptionalFile dep : file.dependencies) {
                     enable(dep, false, null);
