@@ -266,7 +266,20 @@ public class RequestMicrosoftAPIImpl implements CoreFeatureAPI, AuthFeatureAPI, 
                 .header("Authorization", "Bearer " + xstsToken)
                 .GET()
                 .build();
-        return HttpHelper.sendAsync(client, request, new HttpHelper.BasicJsonHttpErrorHandler<>(JsonElement.class)).thenApply(result -> null);
+        return HttpHelper.sendAsync(client, request, new HttpHelper.BasicJsonHttpErrorHandler<>(JsonElement.class))
+                .thenApply(HttpHelper.HttpOptional::getOrThrow)
+                .thenApply(RequestMicrosoftAPIImpl::requireMinecraftOwnership);
+    }
+
+    static Void requireMinecraftOwnership(JsonElement response) {
+        if (response == null || !response.isJsonObject()) {
+            throw new RequestException("Minecraft ownership response is missing or invalid");
+        }
+        JsonElement items = response.getAsJsonObject().get("items");
+        if (items == null || !items.isJsonArray() || items.getAsJsonArray().isEmpty()) {
+            throw new RequestException("This Microsoft account does not own Minecraft");
+        }
+        return null;
     }
 
     private CompletableFuture<MicrosoftOAuthTokenResponse> tryGetDeviceToken(String deviceCode) {
