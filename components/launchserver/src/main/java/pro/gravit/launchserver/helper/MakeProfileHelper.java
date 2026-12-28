@@ -34,7 +34,10 @@ public class MakeProfileHelper {
             classPath.add("libraries");
             classPath.add("minecraft.jar");
             if (version.compareTo(ClientProfileVersions.MINECRAFT_1_12_2) <= 0) {
-                findOption(options, MakeProfileOptionForge.class).ifPresent(e -> classPath.add("forge.jar"));
+                // Forge 1.12.2 installs its universal jar under libraries; only older Forge builds use forge.jar.
+                if (version.compareTo(ClientProfileVersions.MINECRAFT_1_12_2) < 0) {
+                    findOption(options, MakeProfileOptionForge.class).ifPresent(e -> classPath.add("forge.jar"));
+                }
                 findOption(options, MakeProfileOptionLiteLoader.class).ifPresent(e -> classPath.add("liteloader.jar"));
             }
             builder.setClassPath(classPath);
