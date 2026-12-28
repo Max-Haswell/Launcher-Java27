@@ -104,7 +104,8 @@ public class StdWebSocketService extends ClientWebSocketService implements Reque
         futureMap.put(request.requestUUID, result);
         try {
             sendObject(request, WebSocketRequest.class);
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
+            futureMap.remove(request.requestUUID, result);
             return CompletableFuture.failedFuture(e);
         }
         return result;
