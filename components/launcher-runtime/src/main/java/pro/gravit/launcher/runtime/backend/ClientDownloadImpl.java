@@ -280,18 +280,22 @@ public class ClientDownloadImpl {
         LinkedList<PathRemapperData> pathRemapper = new LinkedList<>();
         Set<OptionalActionFile> fileActions = view.getActionsByClass(OptionalActionFile.class);
         for (OptionalActionFile file : fileActions) {
-            file.injectToHashedDir(hdir);
-            if (file.files == null || file.files.isEmpty()) {
-                continue;
-            }
-            file.files.forEach((k, v) -> {
-                if (v == null || v.isEmpty()) return;
-                pathRemapper.add(new PathRemapperData(v, k));
-                logger.info("Remap prepare {} to {}", v, k);
-            });
+            addFileActionMappings(file, hdir, pathRemapper);
         }
         pathRemapper.sort(Comparator.comparingInt(c -> -c.key.length())); // Support deep remap
         return pathRemapper;
+    }
+
+    static void addFileActionMappings(OptionalActionFile file, HashedDir hdir, LinkedList<PathRemapperData> pathRemapper) {
+        file.injectToHashedDir(hdir);
+        if (file.files == null || file.files.isEmpty()) {
+            return;
+        }
+        file.files.forEach((k, v) -> {
+            if (v == null || v.isEmpty()) return;
+            pathRemapper.add(new PathRemapperData(v, k));
+            logger.info("Remap prepare {} to {}", v, k);
+        });
     }
 
     record PathRemapperData(String key, String value) {

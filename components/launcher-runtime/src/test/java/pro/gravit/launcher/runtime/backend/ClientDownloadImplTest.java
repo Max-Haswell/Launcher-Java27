@@ -1,17 +1,12 @@
 package pro.gravit.launcher.runtime.backend;
 
 import org.junit.jupiter.api.Test;
-import pro.gravit.launcher.base.profiles.ClientProfileBuilder;
-import pro.gravit.launcher.base.profiles.optional.OptionalFile;
-import pro.gravit.launcher.base.profiles.optional.OptionalView;
 import pro.gravit.launcher.base.profiles.optional.actions.OptionalActionFile;
 import pro.gravit.launcher.core.hasher.HashedDir;
 
-import java.util.HashSet;
-import java.util.LinkedList;
-import java.util.List;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.LinkedList;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -31,16 +26,9 @@ class ClientDownloadImplTest {
 
     @Test
     void treatsFileActionWithoutMappingsAsAnEmptyAction() {
-        OptionalFile optional = new OptionalFile();
-        optional.name = "optional";
-        optional.actions = List.of(new OptionalActionFile());
-        ClientProfile profile = new ClientProfileBuilder()
-                .setUpdateOptional(new HashSet<>(List.of(optional)))
-                .createClientProfile();
-        OptionalView view = new OptionalView(profile);
-        view.enabled.add(optional);
+        var remappings = new LinkedList<ClientDownloadImpl.PathRemapperData>();
 
-        var remappings = ClientDownloadImpl.applyOptionalMods(view, new HashedDir());
+        ClientDownloadImpl.addFileActionMappings(new OptionalActionFile(), new HashedDir(), remappings);
 
         assertEquals(0, remappings.size());
     }
