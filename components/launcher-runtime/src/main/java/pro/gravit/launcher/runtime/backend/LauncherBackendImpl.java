@@ -82,6 +82,7 @@ public class LauncherBackendImpl implements LauncherBackendAPI, TextureUploadExt
     private volatile Path vfsRootPath;
     private volatile JsonConfigurable<OfflineModeStorageData> offlineModeStorageDataJsonConfigurable;
     private final Map<UUID, CompletableFuture<ServerPingInfo>> pingFutures = new ConcurrentHashMap<>();
+    private final Map<UUID, CompletableFuture<ServerPingInfo>> profilePingFutures = new ConcurrentHashMap<>();
 
     @Override
     public void setCallback(MainCallback callback) {
@@ -475,26 +476,34 @@ public class LauncherBackendImpl implements LauncherBackendAPI, TextureUploadExt
 
     @Override
     public CompletableFuture<ServerPingInfo> pingProfileServers(ProfileFeatureAPI.ClientProfile profile) {
-        return pingFutures.computeIfAbsent(profile.getUUID(), (k) -> {
+        return profilePingFutures.computeIfAbsent(profile.getUUID(), (k) -> {
             CompletableFuture<ServerPingInfo> future = new CompletableFuture<>();
             Thread.ofVirtual().start(() -> {
                 try {
                     ClientProfile clientProfile = (ClientProfile) profile;
                     List<ClientProfile.ServerProfile> servers = clientProfile.getServers();
+                    if (servers == null || servers.isEmpty()) {
+                        future.completeExceptionally(new IOException("Profile has no servers configured"));
+                        return;
+                    }
 
-                    if (servers == null || servers.isEmpty()) return;
-
-                    var serverPingFutures = servers.stream()
-                            .map(server -> CompletableFuture.supplyAsync(() -> {
-                                try {
-                                    ServerPinger pinger = new ServerPinger(server, clientProfile.getVersion());
-                                    return pinger.ping();
-                                } catch (IOException e) {
-                                    logger.warn("Failed to ping server {}: {}", server.name, e.getMessage());
-                                    return null;
-                                }
-                            }, Executors.newVirtualThreadPerTaskExecutor()))
-                            .toList();
+                    ExecutorService pingerExecutor = Executors.newVirtualThreadPerTaskExecutor();
+                    List<CompletableFuture<ServerPinger.Result>> serverPingFutures;
+                    try {
+                        serverPingFutures = servers.stream()
+                                .map(server -> CompletableFuture.supplyAsync(() -> {
+                                    try {
+                                        ServerPinger pinger = new ServerPinger(server, clientProfile.getVersion());
+                                        return pinger.ping();
+                                    } catch (IOException e) {
+                                        logger.warn("Failed to ping server {}: {}", server.name, e.getMessage());
+                                        return null;
+                                    }
+                                }, pingerExecutor))
+                                .toList();
+                    } finally {
+                        pingerExecutor.shutdown();
+                    }
 
                     CompletableFuture.allOf(serverPingFutures.toArray(new CompletableFuture[0]))
                             .thenAccept(v -> {
