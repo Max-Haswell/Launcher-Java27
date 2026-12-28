@@ -271,7 +271,7 @@ public class ClientDownloadImpl {
         };
     }
 
-    private LinkedList<PathRemapperData> applyOptionalMods(OptionalView view, HashedDir hdir) {
+    static LinkedList<PathRemapperData> applyOptionalMods(OptionalView view, HashedDir hdir) {
         for (OptionalAction action : view.getDisabledActions()) {
             if (action instanceof OptionalActionFile optionalActionFile) {
                 optionalActionFile.disableInHashedDir(hdir);
@@ -281,6 +281,9 @@ public class ClientDownloadImpl {
         Set<OptionalActionFile> fileActions = view.getActionsByClass(OptionalActionFile.class);
         for (OptionalActionFile file : fileActions) {
             file.injectToHashedDir(hdir);
+            if (file.files == null || file.files.isEmpty()) {
+                continue;
+            }
             file.files.forEach((k, v) -> {
                 if (v == null || v.isEmpty()) return;
                 pathRemapper.add(new PathRemapperData(v, k));
