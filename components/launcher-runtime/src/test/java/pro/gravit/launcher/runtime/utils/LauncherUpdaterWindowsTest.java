@@ -70,6 +70,8 @@ class LauncherUpdaterWindowsTest {
                         && Files.exists(helperLog)
                         && Files.readString(helperLog, StandardCharsets.UTF_8).contains("Updated launcher started successfully")) {
                     waitForUpdaterProcessesToExit(Files.readString(helperLog, StandardCharsets.UTF_8));
+                    assertTrue(launcherProcess.waitFor(10, TimeUnit.SECONDS), "the original launcher process was not reaped");
+                    closeProcessStreams(launcherProcess);
                     return;
                 }
                 Thread.sleep(100);
@@ -77,7 +79,11 @@ class LauncherUpdaterWindowsTest {
             String log = Files.exists(helperLog) ? Files.readString(helperLog, StandardCharsets.UTF_8) : "no helper log was written";
             throw new AssertionError("Windows updater did not replace and start the target EXE in time: " + log);
         } finally {
-            if (launcherProcess.isAlive()) launcherProcess.destroyForcibly();
+            if (launcherProcess.isAlive()) {
+                launcherProcess.destroyForcibly();
+                launcherProcess.waitFor(10, TimeUnit.SECONDS);
+            }
+            closeProcessStreams(launcherProcess);
         }
     }
 
@@ -97,6 +103,21 @@ class LauncherUpdaterWindowsTest {
         assertTrue(updatedLauncher.find(), "Updated launcher PID was not written to its log");
         waitForProcessExit(Long.parseLong(updatedLauncher.group(1)));
         waitForProcessExit(Long.parseLong(helper.group(1)));
+    }
+
+    private static void closeProcessStreams(Process process) {
+        try {
+            process.getInputStream().close();
+        } catch (Exception ignored) {
+        }
+        try {
+            process.getErrorStream().close();
+        } catch (Exception ignored) {
+        }
+        try {
+            process.getOutputStream().close();
+        } catch (Exception ignored) {
+        }
     }
 
     private static void waitForProcessExit(long pid) throws Exception {
