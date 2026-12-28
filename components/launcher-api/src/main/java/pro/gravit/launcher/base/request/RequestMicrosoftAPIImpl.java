@@ -276,10 +276,20 @@ public class RequestMicrosoftAPIImpl implements CoreFeatureAPI, AuthFeatureAPI, 
             throw new RequestException("Minecraft ownership response is missing or invalid");
         }
         JsonElement items = response.getAsJsonObject().get("items");
-        if (items == null || !items.isJsonArray() || items.getAsJsonArray().isEmpty()) {
-            throw new RequestException("This Microsoft account does not own Minecraft");
+        if (items == null || !items.isJsonArray()) {
+            throw new RequestException("Minecraft ownership response is missing or invalid");
         }
-        return null;
+        for (JsonElement item : items.getAsJsonArray()) {
+            if (item == null || !item.isJsonObject()) {
+                continue;
+            }
+            JsonElement name = item.getAsJsonObject().get("name");
+            if (name != null && name.isJsonPrimitive() && name.getAsJsonPrimitive().isString()
+                    && ("game_minecraft".equals(name.getAsString()) || "product_minecraft".equals(name.getAsString()))) {
+                return null;
+            }
+        }
+        throw new RequestException("This Microsoft account does not own Minecraft");
     }
 
     private CompletableFuture<MicrosoftOAuthTokenResponse> tryGetDeviceToken(String deviceCode) {
