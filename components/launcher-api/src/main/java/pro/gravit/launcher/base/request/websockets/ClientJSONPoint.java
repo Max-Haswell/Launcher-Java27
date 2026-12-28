@@ -15,6 +15,7 @@ import java.security.KeyStoreException;
 import java.security.NoSuchAlgorithmException;
 import java.security.cert.CertificateException;
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -120,8 +121,12 @@ public abstract class ClientJSONPoint implements WebSocket.Listener {
     }
 
     public void send(String text) {
+        sendAsync(text);
+    }
+
+    public CompletableFuture<WebSocket> sendAsync(String text) {
         logger.trace("Sending WebSocket message ({} characters)", text.length());
-        webSocket.sendText(text, true);
+        return webSocket.sendText(text, true);
     }
 
     abstract void onMessage(String message);

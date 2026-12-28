@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.util.HashSet;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 
@@ -103,7 +104,13 @@ public class StdWebSocketService extends ClientWebSocketService implements Reque
         CompletableFuture<T> result = new CompletableFuture<>();
         futureMap.put(request.requestUUID, result);
         try {
-            sendObject(request, WebSocketRequest.class);
+            sendObjectAsync(request, WebSocketRequest.class).whenComplete((ignored, throwable) -> {
+                if (throwable != null && futureMap.remove(request.requestUUID, result)) {
+                    Throwable cause = throwable instanceof CompletionException && throwable.getCause() != null
+                            ? throwable.getCause() : throwable;
+                    result.completeExceptionally(cause);
+                }
+            });
         } catch (IOException | RuntimeException e) {
             futureMap.remove(request.requestUUID, result);
             return CompletableFuture.failedFuture(e);

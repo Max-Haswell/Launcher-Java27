@@ -9,7 +9,9 @@ import pro.gravit.launcher.core.managers.GsonManager;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.lang.reflect.Type;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -34,10 +36,34 @@ class StdWebSocketServiceTest {
 
         assertThrows(CompletionException.class, () -> service.request(request).join());
 
+        assertTrue(pendingRequests(service).isEmpty(), "a failed send must not leave a pending request entry");
+    }
+
+    @Test
+    void completesRequestAndClearsPendingEntryWhenAsyncSendFails() throws Exception {
+        StdWebSocketService service = new AsyncFailingService();
+        StubRequest request = new StubRequest();
+
+        assertThrows(CompletionException.class, () -> service.request(request).join());
+
+        assertTrue(pendingRequests(service).isEmpty(), "a failed asynchronous send must clear its pending entry");
+    }
+
+    private static Map<?, ?> pendingRequests(StdWebSocketService service) throws Exception {
         Field futureMapField = StdWebSocketService.class.getDeclaredField("futureMap");
         futureMapField.setAccessible(true);
-        Map<?, ?> futureMap = (Map<?, ?>) futureMapField.get(service);
-        assertTrue(futureMap.isEmpty(), "a failed send must not leave a pending request entry");
+        return (Map<?, ?>) futureMapField.get(service);
+    }
+
+    private static class AsyncFailingService extends StdWebSocketService {
+        private AsyncFailingService() throws javax.net.ssl.SSLException {
+            super("ws://localhost:1/api");
+        }
+
+        @Override
+        public CompletableFuture<Void> sendObjectAsync(Object obj, Type type) {
+            return CompletableFuture.failedFuture(new IOException("simulated asynchronous send failure"));
+        }
     }
 
     private static class StubRequest extends Request<StubEvent> {

@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.lang.reflect.Type;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.concurrent.CompletableFuture;
 
 public abstract class ClientWebSocketService extends ClientJSONPoint {
 
@@ -125,15 +126,21 @@ public abstract class ClientWebSocketService extends ClientJSONPoint {
     }
 
     public void sendObject(Object obj) throws IOException {
-        waitIfNotConnected();
-        if (webSocket == null || webSocket.isInputClosed()) reconnectCallback.onReconnect();
-        send(gson.toJson(obj, WebSocketRequest.class));
+        sendObjectAsync(obj, WebSocketRequest.class);
     }
 
     public void sendObject(Object obj, Type type) throws IOException {
+        sendObjectAsync(obj, type);
+    }
+
+    public CompletableFuture<Void> sendObjectAsync(Object obj) throws IOException {
+        return sendObjectAsync(obj, WebSocketRequest.class);
+    }
+
+    public CompletableFuture<Void> sendObjectAsync(Object obj, Type type) throws IOException {
         waitIfNotConnected();
         if (webSocket == null || webSocket.isInputClosed()) reconnectCallback.onReconnect();
-        send(gson.toJson(obj, type));
+        return sendAsync(gson.toJson(obj, type)).thenApply(ignored -> null);
     }
 
     @FunctionalInterface
