@@ -38,13 +38,19 @@ public class QueryBuilder {
     }
 
     public String toUriString() {
-        if (uri != null) {
-            if (query. isEmpty()) {
-                return uri;
-            }
-            return uri + '?' + query;
+        if (uri == null) {
+            return toQueryString();
         }
-        return toQueryString();
+        if (query.isEmpty()) {
+            return uri;
+        }
+        int fragmentIndex = uri.indexOf('#');
+        String baseUri = fragmentIndex < 0 ? uri : uri.substring(0, fragmentIndex);
+        String fragment = fragmentIndex < 0 ? "" : uri.substring(fragmentIndex);
+        String separator = baseUri.contains("?")
+                ? (baseUri.endsWith("?") || baseUri.endsWith("&") ? "" : "&")
+                : "?";
+        return baseUri + separator + query + fragment;
     }
 
     public String toQueryString() {

@@ -178,6 +178,9 @@ public class OpenIDAuthenticator {
         } catch (IOException e) {
             throw new RuntimeException("OpenID token request failed", e);
         }
+        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+            throw new RuntimeException("OpenID token endpoint returned HTTP " + resp.statusCode());
+        }
         return Launcher.gsonManager.gson.fromJson(resp.body(), AccessTokenResponse.class);
     }
 
@@ -191,6 +194,9 @@ public class OpenIDAuthenticator {
             throw new RuntimeException("OpenID JWKS request interrupted", e);
         } catch (IOException e) {
             throw new RuntimeException("OpenID JWKS request failed", e);
+        }
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw new RuntimeException("OpenID JWKS endpoint returned HTTP " + response.statusCode());
         }
         var jwks = Jwks.setParser().build().parse(response.body());
         return new KeyLocator(jwks);
