@@ -194,11 +194,18 @@ public class Downloader {
         } catch (IOException e) {
             return CompletableFuture.failedFuture(e);
         }
+        HttpResponse.BodyHandler<Path> bodyHandler = responseInfo -> {
+            if (isSuccessfulStatus(responseInfo.statusCode())) {
+                return HttpResponse.BodyHandlers.ofFile(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
+                        StandardOpenOption.TRUNCATE_EXISTING).apply(responseInfo);
+            }
+            return HttpResponse.BodySubscribers.replacing(null);
+        };
         CompletableFuture<Void> downloadFuture = client.sendAsync(HttpRequest.newBuilder()
                 .GET()
                 .uri(uri)
-                .build(), HttpResponse.BodyHandlers.ofFile(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)).thenCompose((t) -> {
-                    if(t.statusCode() < 200 || t.statusCode() >= 300) {
+                .build(), bodyHandler).thenCompose((t) -> {
+                    if(!isSuccessfulStatus(t.statusCode())) {
                         return CompletableFuture.failedFuture(new IOException(String.format("Failed to download %s: code %d", uri.toString(), t.statusCode())));
                     }
                     return CompletableFuture.completedFuture(null);
@@ -398,7 +405,18 @@ public class Downloader {
     }
 
     protected ProgressTrackingBodyHandler<Path> makeBodyHandler(Path file, DownloadCallback callback) {
-        return new ProgressTrackingBodyHandler<>(HttpResponse.BodyHandlers.ofFile(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING), callback);
+        HttpResponse.BodyHandler<Path> bodyHandler = responseInfo -> {
+            if (isSuccessfulStatus(responseInfo.statusCode())) {
+                return HttpResponse.BodyHandlers.ofFile(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
+                        StandardOpenOption.TRUNCATE_EXISTING).apply(responseInfo);
+            }
+            return HttpResponse.BodySubscribers.replacing(null);
+        };
+        return new ProgressTrackingBodyHandler<>(bodyHandler, callback);
+    }
+
+    private static boolean isSuccessfulStatus(int statusCode) {
+        return statusCode >= 200 && statusCode < 300;
     }
 
     public interface DownloadCallback {
@@ -449,7 +467,8 @@ public class Downloader {
 
         @Override
         public HttpResponse.BodySubscriber<T> apply(HttpResponse.ResponseInfo responseInfo) {
-            subscriber = new ProgressTrackingBodySubscriber(delegate.apply(responseInfo));
+            boolean trackProgress = responseInfo.statusCode() >= 200 && responseInfo.statusCode() < 300;
+            subscriber = new ProgressTrackingBodySubscriber(delegate.apply(responseInfo), trackProgress);
             if (isCanceled) {
                 subscriber.cancel();
             }
@@ -467,9 +486,11 @@ public class Downloader {
             private final HttpResponse.BodySubscriber<T> delegate;
             private volatile Flow.Subscription subscription;
             private volatile boolean isCanceled = false;
+            private final boolean trackProgress;
 
-            public ProgressTrackingBodySubscriber(HttpResponse.BodySubscriber<T> delegate) {
+            public ProgressTrackingBodySubscriber(HttpResponse.BodySubscriber<T> delegate, boolean trackProgress) {
                 this.delegate = delegate;
+                this.trackProgress = trackProgress;
             }
 
             @Override
@@ -492,7 +513,7 @@ public class Downloader {
                 for (ByteBuffer buffer : byteBuffers) {
                     diff += buffer.remaining();
                 }
-                if (callback != null) callback.apply(diff);
+                if (trackProgress && callback != null) callback.apply(diff);
                 delegate.onNext(byteBuffers);
             }
 

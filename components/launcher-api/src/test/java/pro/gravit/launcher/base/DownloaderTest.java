@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CancellationException;
@@ -30,6 +31,8 @@ class DownloaderTest {
     void failsTheBatchWhenAnyFileFails() throws Exception {
         HttpServer server = startServer();
         ExecutorService executor = Executors.newFixedThreadPool(3);
+        Path existingFailedTarget = tempDirectory.resolve("missing.bin");
+        Files.writeString(existingFailedTarget, "previous valid contents");
         try {
             String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
             var files = List.of(
@@ -43,6 +46,8 @@ class DownloaderTest {
             ExecutionException failure = assertThrows(ExecutionException.class,
                     () -> future.get(10, TimeUnit.SECONDS));
             assertTrue(failure.getCause().getMessage().contains("1 of 3 files"));
+            assertEquals("previous valid contents", Files.readString(existingFailedTarget),
+                    "an HTTP error body must not overwrite the existing target");
         } finally {
             server.stop(0);
             executor.shutdownNow();
@@ -53,13 +58,17 @@ class DownloaderTest {
     void treatsNotModifiedAsFailedSingleFileDownload() throws Exception {
         HttpServer server = startServer();
         ExecutorService executor = Executors.newSingleThreadExecutor();
+        Path cachedFile = tempDirectory.resolve("cached.bin");
+        Files.writeString(cachedFile, "existing cached contents");
         try {
             URI notModified = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/not-modified");
-            var future = Downloader.downloadFile(notModified, tempDirectory.resolve("cached.bin"), executor).getFuture();
+            var future = Downloader.downloadFile(notModified, cachedFile, executor).getFuture();
 
             ExecutionException failure = assertThrows(ExecutionException.class,
                     () -> future.get(10, TimeUnit.SECONDS));
             assertTrue(failure.getCause().getMessage().contains("code 304"));
+            assertEquals("existing cached contents", Files.readString(cachedFile),
+                    "a non-success response must not truncate the existing file");
         } finally {
             server.stop(0);
             executor.shutdownNow();
