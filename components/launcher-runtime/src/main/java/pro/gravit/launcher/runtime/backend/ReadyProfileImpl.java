@@ -172,10 +172,11 @@ public class ReadyProfileImpl implements LauncherBackendAPI.ReadyProfile {
             }
         } catch (EOFException ignored) {
         }
-        if (nativeProcess.isAlive()) {
-            int code = nativeProcess.waitFor();
-            callback.onFinished(code);
-        }
+        waitForAndNotify(nativeProcess, callback);
+    }
+
+    static void waitForAndNotify(Process process, LauncherBackendAPI.RunCallback callback) throws InterruptedException {
+        callback.onFinished(process.waitFor());
     }
 
     public void terminate() {

@@ -172,8 +172,11 @@ public class OpenIDAuthenticator {
         HttpResponse<String> resp;
         try {
             resp = CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
-        } catch (IOException | InterruptedException e) {
-            throw new RuntimeException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("OpenID token request interrupted", e);
+        } catch (IOException e) {
+            throw new RuntimeException("OpenID token request failed", e);
         }
         return Launcher.gsonManager.gson.fromJson(resp.body(), AccessTokenResponse.class);
     }
@@ -183,8 +186,11 @@ public class OpenIDAuthenticator {
         HttpResponse<String> response;
         try {
             response = CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
-        } catch (IOException | InterruptedException e) {
-            throw new RuntimeException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("OpenID JWKS request interrupted", e);
+        } catch (IOException e) {
+            throw new RuntimeException("OpenID JWKS request failed", e);
         }
         var jwks = Jwks.setParser().build().parse(response.body());
         return new KeyLocator(jwks);
