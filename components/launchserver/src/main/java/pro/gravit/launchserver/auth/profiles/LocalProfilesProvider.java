@@ -37,6 +37,14 @@ public class LocalProfilesProvider extends ProfilesProvider implements Reconfigu
 
     @Override
     public UncompletedProfile create(String name, String description, CompletedProfile reference) {
+        if (name == null) {
+            throw new IllegalArgumentException("Profile directory name must be specified");
+        }
+        try {
+            IOHelper.verifyFileName(name);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Profile directory name must be a single safe path component", e);
+        }
         LocalProfile ref = (LocalProfile) reference;
         LocalProfile profile;
         if(ref != null) {
@@ -49,7 +57,8 @@ public class LocalProfilesProvider extends ProfilesProvider implements Reconfigu
             profile = new LocalProfile(newClientProfile, ref.clientDir, ref.assetDir);
             Path updatesDirPath = Path.of(updatesDir);
             try {
-                IOHelper.copy(updatesDirPath.resolve(ref.profile.getDir()), updatesDirPath.resolve(profile.profile.getDir()));
+                IOHelper.copy(resolveUpdatesDirectory(updatesDirPath, ref.profile.getDir()),
+                        resolveUpdatesDirectory(updatesDirPath, profile.profile.getDir()));
             } catch (IOException e) {
                 throw new RuntimeException(e);
             }
@@ -72,7 +81,7 @@ public class LocalProfilesProvider extends ProfilesProvider implements Reconfigu
         profilesMap.remove(p.getUuid());
         try {
             Path updatesDirPath = Path.of(updatesDir);
-            IOHelper.deleteDir(updatesDirPath.resolve(p.profile.getDir()), true);
+            IOHelper.deleteDir(resolveUpdatesDirectory(updatesDirPath, p.profile.getDir()), true);
             Files.delete(p.getConfigPath());
         } catch (IOException e) {
             throw new RuntimeException(e);
@@ -105,6 +114,8 @@ public class LocalProfilesProvider extends ProfilesProvider implements Reconfigu
     @Override
     public CompletedProfile pushUpdate(UncompletedProfile profile, String tag, ClientProfile clientProfile, List<ProfileAction> assetActions, List<ProfileAction> clientActions, List<UpdateFlag> flags) throws IOException {
         Path updatesDirPath = Path.of(updatesDir);
+        resolveUpdatesDirectory(updatesDirPath, clientProfile.getDir());
+        resolveUpdatesDirectory(updatesDirPath, clientProfile.getAssetDir());
         LocalProfile localProfile = (LocalProfile) profile;
         if(localProfile.profile != null && localProfile.getUuid() != null) {
             clientProfile = new ClientProfileBuilder(clientProfile)
@@ -125,12 +136,12 @@ public class LocalProfilesProvider extends ProfilesProvider implements Reconfigu
             }
         }
         if(assetActions != null && !assetActions.isEmpty()) {
-            Path assetDir = updatesDirPath.resolve(clientProfile.getAssetDir());
+            Path assetDir = resolveUpdatesDirectory(updatesDirPath, clientProfile.getAssetDir());
             execute(localProfile.assetDir, assetDir, assetActions);
             localProfile.assetDir = new HashedDir(assetDir, null, true, true);
         }
         if(clientActions != null && !clientActions.isEmpty()) {
-            Path clientDir = updatesDirPath.resolve(clientProfile.getDir());
+            Path clientDir = resolveUpdatesDirectory(updatesDirPath, clientProfile.getDir());
             execute(localProfile.clientDir, clientDir, clientActions);
             localProfile.clientDir = new HashedDir(clientDir, null, true, true);
         }
@@ -149,7 +160,8 @@ public class LocalProfilesProvider extends ProfilesProvider implements Reconfigu
 
     @Override
     public void download(CompletedProfile profile, Map<String, Path> files, boolean assets) throws IOException {
-        Path sourceDir = Path.of(updatesDir).resolve(assets ? profile.getProfile().getAssetDir() : profile.getProfile().getDir());
+        Path sourceDir = resolveUpdatesDirectory(Path.of(updatesDir),
+                assets ? profile.getProfile().getAssetDir() : profile.getProfile().getDir());
         for(var e : files.entrySet()) {
             var source = sourceDir.resolve(e.getKey());
             var target = e.getValue();
@@ -311,6 +323,23 @@ public class LocalProfilesProvider extends ProfilesProvider implements Reconfigu
         } catch (IOException e) {
             logger.error("Profiles not synced", e);
         }
+    }
+
+    static Path resolveUpdatesDirectory(Path updatesDirPath, String directoryName) throws IOException {
+        if (updatesDirPath == null || directoryName == null) {
+            throw new IOException("Profile update directory must be specified");
+        }
+        try {
+            IOHelper.verifyFileName(directoryName);
+        } catch (IllegalArgumentException e) {
+            throw new IOException("Profile update directory must be a single safe path component: " + directoryName, e);
+        }
+        Path root = updatesDirPath.toAbsolutePath().normalize();
+        Path target = root.resolve(directoryName).normalize();
+        if (!target.startsWith(root) || target.equals(root) || Files.isSymbolicLink(target)) {
+            throw new IOException("Profile update directory escapes or links outside its root: " + directoryName);
+        }
+        return target;
     }
 
     private static Path resolveUpdatePath(Path updatesDirPath, String relativePath, boolean allowRoot) throws IOException {
