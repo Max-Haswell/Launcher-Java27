@@ -163,7 +163,7 @@ public class LocalProfilesProvider extends ProfilesProvider implements Reconfigu
         Path sourceDir = resolveUpdatesDirectory(Path.of(updatesDir),
                 assets ? profile.getProfile().getAssetDir() : profile.getProfile().getDir());
         for(var e : files.entrySet()) {
-            var source = sourceDir.resolve(e.getKey());
+            var source = resolveProfileFile(sourceDir, e.getKey());
             var target = e.getValue();
             IOHelper.createParentDirs(target);
             IOHelper.copy(source, target);
@@ -323,6 +323,34 @@ public class LocalProfilesProvider extends ProfilesProvider implements Reconfigu
         } catch (IOException e) {
             logger.error("Profiles not synced", e);
         }
+    }
+
+    static Path resolveProfileFile(Path sourceDirectory, String relativePath) throws IOException {
+        if (sourceDirectory == null || relativePath == null || relativePath.isBlank()) {
+            throw new IOException("Profile file path must be specified");
+        }
+        Path root = sourceDirectory.toRealPath();
+        Path relative;
+        try {
+            relative = Path.of(relativePath);
+        } catch (InvalidPathException e) {
+            throw new IOException("Invalid profile file path: " + relativePath, e);
+        }
+        if (relative.isAbsolute()) {
+            throw new IOException("Profile file path must be relative: " + relativePath);
+        }
+        Path target = root.resolve(relative).normalize();
+        if (target.equals(root) || !target.startsWith(root)) {
+            throw new IOException("Profile file path escapes its source directory: " + relativePath);
+        }
+        Path current = root;
+        for (Path component : root.relativize(target)) {
+            current = current.resolve(component);
+            if (Files.isSymbolicLink(current)) {
+                throw new IOException("Profile file path traverses a symbolic link: " + current);
+            }
+        }
+        return target;
     }
 
     static Path resolveUpdatesDirectory(Path updatesDirPath, String directoryName) throws IOException {

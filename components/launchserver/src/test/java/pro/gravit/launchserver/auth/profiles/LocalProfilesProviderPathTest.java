@@ -24,6 +24,19 @@ class LocalProfilesProviderPathTest {
     }
 
     @Test
+    void resolvesOnlyFilesContainedInTheProfileDirectory() throws Exception {
+        Path source = Files.createDirectories(tempDirectory.resolve("source"));
+        Files.writeString(source.resolve("client.jar"), "client");
+
+        assertEquals(source.resolve("client.jar"),
+                LocalProfilesProvider.resolveProfileFile(source, "client.jar"));
+        assertThrows(IOException.class,
+                () -> LocalProfilesProvider.resolveProfileFile(source, "../outside.txt"));
+        assertThrows(IOException.class,
+                () -> LocalProfilesProvider.resolveProfileFile(source, source.resolve("client.jar").toString()));
+    }
+
+    @Test
     void rejectsTraversalAbsoluteAndSymbolicLinkProfileDirectories() throws Exception {
         Path updates = Files.createDirectories(tempDirectory.resolve("updates"));
         Path outside = Files.createDirectories(tempDirectory.resolve("outside"));
