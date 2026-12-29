@@ -50,24 +50,36 @@ public class LauncherUpdater {
     }
 
     public static Path prepareUpdate(URL url) throws Exception {
-        Path pathToLauncher = getLauncherPath();
-        Path tempFile = Files.createTempFile("launcher-update-", ".jar");
-        URLConnection connection = url.openConnection();
-        if (isCertificatePinning) {
-            HttpsURLConnection connection1 = (HttpsURLConnection) connection;
-            try {
-                connection1.setSSLSocketFactory(makeSSLSocketFactory());
-            } catch (NoSuchAlgorithmException | CertificateException | KeyStoreException | KeyManagementException e) {
-                throw new IOException(e);
+        return prepareUpdate(url, getLauncherPath(), Path.of(System.getProperty("java.io.tmpdir")));
+    }
+
+    static Path prepareUpdate(URL url, Path pathToLauncher, Path tempDirectory) throws Exception {
+        Path tempFile = Files.createTempFile(tempDirectory, "launcher-update-", ".jar");
+        try {
+            URLConnection connection = url.openConnection();
+            if (isCertificatePinning) {
+                HttpsURLConnection connection1 = (HttpsURLConnection) connection;
+                try {
+                    connection1.setSSLSocketFactory(makeSSLSocketFactory());
+                } catch (NoSuchAlgorithmException | CertificateException | KeyStoreException | KeyManagementException e) {
+                    throw new IOException(e);
+                }
             }
+            try (InputStream in = connection.getInputStream()) {
+                IOHelper.transfer(in, tempFile);
+            }
+            if (Arrays.equals(SecurityHelper.digest(SecurityHelper.DigestAlgorithm.MD5, tempFile),
+                    SecurityHelper.digest(SecurityHelper.DigestAlgorithm.MD5, pathToLauncher)))
+                throw new IOException("Invalid update (launcher needs update, but link has old launcher), check LaunchServer config...");
+            return tempFile;
+        } catch (Exception | Error e) {
+            try {
+                Files.deleteIfExists(tempFile);
+            } catch (IOException cleanupError) {
+                e.addSuppressed(cleanupError);
+            }
+            throw e;
         }
-        try (InputStream in = connection.getInputStream()) {
-            IOHelper.transfer(in, tempFile);
-        }
-        if (Arrays.equals(SecurityHelper.digest(SecurityHelper.DigestAlgorithm.MD5, tempFile),
-                SecurityHelper.digest(SecurityHelper.DigestAlgorithm.MD5, pathToLauncher)))
-            throw new IOException("Invalid update (launcher needs update, but link has old launcher), check LaunchServer config...");
-        return tempFile;
     }
 
     /**
