@@ -76,93 +76,100 @@ public class InstallAuthlib {
                 }
             }
         }
-        Path tmpFile = Paths.get("repack.tmp");
         for(RepackInfo ri : context.repack) {
             logger.info("Found authlib in {} (prefix '{}' jar {})", ri.path, ri.prefix, ri.isJarFile ? "true" : "false");
-            try(ZipInputStream input = IOHelper.newZipInput(ri.path)) {
-                try(ZipOutputStream output = new ZipOutputStream(IOHelper.newOutput(tmpFile))) {
-                    ZipEntry e;
-                    e = input.getNextEntry();
-                    while(e != null) {
-                        if(!e.getName().equals("META-INF") && !e.getName().equals("META-INF/")  && !e.getName().equals("META-INF/MANIFEST.MF")) {
-                            break;
-                        }
-                        ZipEntry newEntry = IOHelper.newZipEntry(e);
-                        output.putNextEntry(newEntry);
-                        IOHelper.transfer(input, output);
+            Path tmpFile = Files.createTempFile(ri.path.toAbsolutePath().getParent(), "repack-", ".tmp");
+            try {
+                try(ZipInputStream input = IOHelper.newZipInput(ri.path)) {
+                    try(ZipOutputStream output = new ZipOutputStream(IOHelper.newOutput(tmpFile))) {
+                        ZipEntry e;
                         e = input.getNextEntry();
-                    }
-                    if(!ri.isJarFile) {
-                        try(ZipInputStream input2 = new ZipInputStream(IOHelper.newInput(context.pathToAuthlib))) {
-                            ZipEntry e2 = input2.getNextEntry();
-                            while(e2 != null) {
-                                if(e2.getName().startsWith("META-INF")) {
+                        while(e != null) {
+                            if(!e.getName().equals("META-INF") && !e.getName().equals("META-INF/")  && !e.getName().equals("META-INF/MANIFEST.MF")) {
+                                break;
+                            }
+                            ZipEntry newEntry = IOHelper.newZipEntry(e);
+                            output.putNextEntry(newEntry);
+                            IOHelper.transfer(input, output);
+                            e = input.getNextEntry();
+                        }
+                        if(!ri.isJarFile) {
+                            try(ZipInputStream input2 = new ZipInputStream(IOHelper.newInput(context.pathToAuthlib))) {
+                                ZipEntry e2 = input2.getNextEntry();
+                                while(e2 != null) {
+                                    if(e2.getName().startsWith("META-INF")) {
+                                        e2 = input2.getNextEntry();
+                                        continue;
+                                    }
+                                    String newName = !ri.prefix.endsWith("/") && !e2.getName().startsWith("/") && !ri.prefix.isEmpty() ?
+                                            ri.prefix.concat("/").concat(e2.getName()) : ri.prefix.concat(e2.getName());
+                                    ZipEntry newEntry = IOHelper.newZipEntry(newName);
+                                    output.putNextEntry(newEntry);
+                                    IOHelper.transfer(input2, output);
                                     e2 = input2.getNextEntry();
-                                    continue;
                                 }
-                                String newName = !ri.prefix.endsWith("/") && !e2.getName().startsWith("/") && !ri.prefix.isEmpty() ?
-                                        ri.prefix.concat("/").concat(e2.getName()) : ri.prefix.concat(e2.getName());
-                                ZipEntry newEntry = IOHelper.newZipEntry(newName);
-                                output.putNextEntry(newEntry);
-                                IOHelper.transfer(input2, output);
-                                e2 = input2.getNextEntry();
                             }
                         }
-                    }
-                    while(e != null) {
-                        if(e.getName().startsWith(ri.prefix)) {
-                            if(ri.isJarFile) {
-                                if(context.repackedAuthlibBytes == null) {
-                                    byte[] orig = IOHelper.read(input);
-                                    context.repackedAuthlibBytes = repackAuthlibJar(orig, context.pathToAuthlib);
-                                }
-                                ZipEntry newEntry = IOHelper.newZipEntry(e);
-                                output.putNextEntry(newEntry);
-                                output.write(context.repackedAuthlibBytes);
-                                e = input.getNextEntry();
-                                continue;
-                            } else {
-                                if(context.repackedAuthlibFiles == null) {
-                                    context.repackedAuthlibFiles = getNames(context.pathToAuthlib);
-                                }
-                                if(context.repackedAuthlibFiles.contains(e.getName().substring(ri.prefix.length()))) {
+                        while(e != null) {
+                            if(e.getName().startsWith(ri.prefix)) {
+                                if(ri.isJarFile) {
+                                    if(context.repackedAuthlibBytes == null) {
+                                        byte[] orig = IOHelper.read(input);
+                                        context.repackedAuthlibBytes = repackAuthlibJar(orig, context.pathToAuthlib);
+                                    }
+                                    ZipEntry newEntry = IOHelper.newZipEntry(e);
+                                    output.putNextEntry(newEntry);
+                                    output.write(context.repackedAuthlibBytes);
                                     e = input.getNextEntry();
                                     continue;
+                                } else {
+                                    if(context.repackedAuthlibFiles == null) {
+                                        context.repackedAuthlibFiles = getNames(context.pathToAuthlib);
+                                    }
+                                    if(context.repackedAuthlibFiles.contains(e.getName().substring(ri.prefix.length()))) {
+                                        e = input.getNextEntry();
+                                        continue;
+                                    }
                                 }
                             }
+                            ZipEntry newEntry = IOHelper.newZipEntry(e);
+                            output.putNextEntry(newEntry);
+                            IOHelper.transfer(input, output);
+                            e = input.getNextEntry();
                         }
-                        ZipEntry newEntry = IOHelper.newZipEntry(e);
-                        output.putNextEntry(newEntry);
-                        IOHelper.transfer(input, output);
-                        e = input.getNextEntry();
                     }
                 }
+                replaceRepackedFile(tmpFile, ri.path);
+            } finally {
+                Files.deleteIfExists(tmpFile);
             }
-            Files.delete(ri.path);
-            Files.move(tmpFile, ri.path);
         }
         logger.info("{} authlib files repacked", context.repack.size());
         for(HashFile hf : context.hashes) {
             logger.info("Found hash file {} in {}", hf.prefix, hf.path);
-            try(ZipInputStream input = IOHelper.newZipInput(hf.path)) {
-                try (ZipOutputStream output = new ZipOutputStream(IOHelper.newOutput(tmpFile))) {
-                    ZipEntry e = input.getNextEntry();
-                    while(e != null) {
-                        ZipEntry newEntry = IOHelper.newZipEntry(e);
-                        output.putNextEntry(newEntry);
-                        if(e.getName().equals(hf.prefix)) {
-                            byte[] orig = IOHelper.read(input);
-                            byte[] bytes = hf.modifier.apply(orig, context);
-                            output.write(bytes);
-                        } else {
-                            IOHelper.transfer(input, output);
+            Path tmpFile = Files.createTempFile(hf.path.toAbsolutePath().getParent(), "repack-", ".tmp");
+            try {
+                try(ZipInputStream input = IOHelper.newZipInput(hf.path)) {
+                    try (ZipOutputStream output = new ZipOutputStream(IOHelper.newOutput(tmpFile))) {
+                        ZipEntry e = input.getNextEntry();
+                        while(e != null) {
+                            ZipEntry newEntry = IOHelper.newZipEntry(e);
+                            output.putNextEntry(newEntry);
+                            if(e.getName().equals(hf.prefix)) {
+                                byte[] orig = IOHelper.read(input);
+                                byte[] bytes = hf.modifier.apply(orig, context);
+                                output.write(bytes);
+                            } else {
+                                IOHelper.transfer(input, output);
+                            }
+                            e = input.getNextEntry();
                         }
-                        e = input.getNextEntry();
                     }
                 }
+                replaceRepackedFile(tmpFile, hf.path);
+            } finally {
+                Files.deleteIfExists(tmpFile);
             }
-            Files.delete(hf.path);
-            Files.move(tmpFile, hf.path);
         }
         logger.info("{} hash files repacked", context.hashes.size());
         if(deleteAuthlibAfterInstall) {
@@ -170,6 +177,14 @@ public class InstallAuthlib {
             Files.delete(context.pathToAuthlib);
         }
         logger.info("Completed");
+    }
+
+    static void replaceRepackedFile(Path replacement, Path target) throws IOException {
+        try {
+            Files.move(replacement, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException | FileAlreadyExistsException e) {
+            Files.move(replacement, target, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
     private Set<String> getNames(Path path) throws IOException {
