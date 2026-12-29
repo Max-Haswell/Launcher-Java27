@@ -96,7 +96,9 @@ public final class IOHelper {
     }
 
     public static void deleteDir(Path dir, boolean self) throws IOException {
-        walk(dir, new DeleteDirVisitor(dir, self), true);
+        // Deletion must never follow directory symlinks: callers may clean trees containing
+        // links to data outside the requested directory.
+        Files.walkFileTree(dir, Collections.emptySet(), Integer.MAX_VALUE, new DeleteDirVisitor(dir, self));
     }
 
     public static byte[] encode(String s) {
@@ -182,7 +184,8 @@ public final class IOHelper {
     }
 
     public static void move(Path source, Path target) throws IOException {
-        IOHelper.walk(source, new MoveFileVisitor(source, target), true);
+        // Moving a tree must treat symbolic links as entries, not recurse into their targets.
+        Files.walkFileTree(source, Collections.emptySet(), Integer.MAX_VALUE, new MoveFileVisitor(source, target));
     }
 
     public static byte[] newBuffer() {

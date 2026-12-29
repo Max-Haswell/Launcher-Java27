@@ -75,6 +75,7 @@ jobs:
           python3 scripts/apply_mod_filename_safety.py
           python3 scripts/apply_dedup_library_selection_fix.py
           python3 scripts/apply_jitpack_fallback_repository.py
+          python3 scripts/apply_workspace_cache_path_safety.py
           python3 scripts/apply_mirrorhelper_installer_fixes.py
           python3 scripts/apply_installer_output_safety.py
           python3 scripts/apply_maven_repository_url_fix.py
@@ -266,6 +267,8 @@ jobs:
           python scripts/apply_dedup_library_selection_fix.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/apply_jitpack_fallback_repository.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/apply_workspace_cache_path_safety.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/apply_mirrorhelper_installer_fixes.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
