@@ -77,6 +77,36 @@ jobs:
       - name: Build with Gradle
         run: ./gradlew -PreleaseVersion=${{ env.RELEASE_VERSION }} build
 
+      - name: Report Gradle test failures
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+
+          reports = glob.glob("components/**/build/test-results/test/TEST-*.xml", recursive=True)
+          failures = 0
+          for report in reports:
+              try:
+                  root = ET.parse(report).getroot()
+              except ET.ParseError as error:
+                  print(f"::error title=Unreadable Gradle test report::{report}: {error}")
+                  continue
+              for case in root.iter("testcase"):
+                  failure = case.find("failure")
+                  if failure is None:
+                      failure = case.find("error")
+                  if failure is None:
+                      continue
+                  failures += 1
+                  message = " ".join((failure.get("message") or failure.text or "test failed").split())[:1000]
+                  message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  name = f"{case.get('classname', '')}.{case.get('name', '')}"
+                  print(f"::error title=Gradle test failure,file={report}::{name}: {message}")
+          if failures == 0:
+              print("::error title=Gradle build failure::No failed JUnit XML test case was found; check compilation and Gradle task errors.")
+          PY
+
       - name: Create artifacts
         run: |
           mkdir -p artifacts
