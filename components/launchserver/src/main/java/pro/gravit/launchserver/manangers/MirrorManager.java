@@ -13,8 +13,10 @@ import java.net.URL;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.zip.ZipEntry;
@@ -122,23 +124,52 @@ public class MirrorManager {
 
     private void downloadZip(URL url, Path dir) throws IOException {
         Path root = dir.toAbsolutePath().normalize();
-        Files.createDirectory(root);
-        try (ZipInputStream input = IOHelper.newZipInput(url)) {
-            for (ZipEntry entry = input.getNextEntry(); entry != null; entry = input.getNextEntry()) {
-                Path target = root.resolve(IOHelper.toPath(entry.getName())).normalize();
-                if (!target.startsWith(root)) {
-                    throw new IOException("ZIP entry escapes extraction directory: " + entry.getName());
+        Path parent = root.getParent();
+        if (parent == null || root.getFileName() == null) {
+            throw new IOException("Extraction directory must have a parent: " + dir);
+        }
+        Files.createDirectories(parent);
+        if (Files.exists(root)) {
+            throw new FileAlreadyExistsException(root.toString());
+        }
+        Path staging = Files.createTempDirectory(parent, root.getFileName() + ".staging-");
+        try {
+            try (ZipInputStream input = IOHelper.newZipInput(url)) {
+                for (ZipEntry entry = input.getNextEntry(); entry != null; entry = input.getNextEntry()) {
+                    Path target = staging.resolve(IOHelper.toPath(entry.getName())).normalize();
+                    if (!target.startsWith(staging)) {
+                        throw new IOException("ZIP entry escapes extraction directory: " + entry.getName());
+                    }
+                    if (entry.isDirectory()) {
+                        Files.createDirectories(target);
+                        continue;
+                    }
+                    if (target.equals(staging)) {
+                        throw new IOException("ZIP entry has no file name");
+                    }
+                    logger.debug("Downloading file: '{}'", entry.getName());
+                    Files.createDirectories(target.getParent());
+                    IOHelper.transfer(input, target);
                 }
-                if (entry.isDirectory()) {
-                    Files.createDirectories(target);
-                    continue;
-                }
-                if (target.equals(root)) {
-                    throw new IOException("ZIP entry has no file name");
-                }
-                logger.debug("Downloading file: '{}'", entry.getName());
-                Files.createDirectories(target.getParent());
-                IOHelper.transfer(input, target);
+            }
+            Files.move(staging, root);
+        } catch (IOException | RuntimeException e) {
+            try {
+                deleteRecursively(staging);
+            } catch (IOException cleanupError) {
+                e.addSuppressed(cleanupError);
+            }
+            throw e;
+        }
+    }
+
+    private static void deleteRecursively(Path root) throws IOException {
+        if (Files.notExists(root)) {
+            return;
+        }
+        try (var paths = Files.walk(root)) {
+            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(path);
             }
         }
     }

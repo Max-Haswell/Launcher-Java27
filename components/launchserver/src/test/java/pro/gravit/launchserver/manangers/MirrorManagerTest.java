@@ -19,7 +19,6 @@ import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MirrorManagerTest {
     @BeforeAll
@@ -49,8 +48,34 @@ class MirrorManagerTest {
         mirror.enabled = true;
 
         assertFalse(manager.downloadZip(mirror, extractionDirectory, ""));
-        assertTrue(Files.isDirectory(extractionDirectory));
+        assertFalse(Files.exists(extractionDirectory), "failed extraction must not leave a partial target directory");
         assertFalse(Files.exists(escapedFile));
+    }
+
+    @Test
+    void zipDownloadFallsBackAfterFailedExtraction() throws IOException {
+        Path invalidArchive = tempDir.resolve("invalid.zip");
+        try (ZipOutputStream output = new ZipOutputStream(Files.newOutputStream(invalidArchive))) {
+            output.putNextEntry(new ZipEntry("../outside.txt"));
+            output.write("escaped".getBytes(StandardCharsets.UTF_8));
+            output.closeEntry();
+        }
+        Path validArchive = tempDir.resolve("valid.zip");
+        try (ZipOutputStream output = new ZipOutputStream(Files.newOutputStream(validArchive))) {
+            output.putNextEntry(new ZipEntry("inside.txt"));
+            output.write("downloaded".getBytes(StandardCharsets.UTF_8));
+            output.closeEntry();
+        }
+
+        MirrorManager manager = new MirrorManager();
+        manager.addMirror(invalidArchive.toUri().toString());
+        manager.addMirror(validArchive.toUri().toString());
+        Path extractionDirectory = tempDir.resolve("fallback-extracted");
+
+        manager.downloadZip(extractionDirectory, "");
+
+        assertEquals("downloaded", Files.readString(extractionDirectory.resolve("inside.txt")));
+        assertFalse(Files.exists(tempDir.resolve("outside.txt")));
     }
 
     @Test
