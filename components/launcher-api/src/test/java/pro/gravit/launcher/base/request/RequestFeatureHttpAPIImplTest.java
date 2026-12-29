@@ -15,8 +15,11 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -132,6 +135,53 @@ class RequestFeatureHttpAPIImplTest {
 
             assertThrows(CompletionException.class, () -> api.restore("expired-token", true).join());
         } finally {
+            server.stop(0);
+            serverExecutor.shutdownNow();
+        }
+    }
+
+    @Test
+    void completedLogoutDoesNotClearAReplacementSession() throws Exception {
+        CountDownLatch logoutStarted = new CountDownLatch(1);
+        CountDownLatch finishLogout = new CountDownLatch(1);
+        AtomicReference<String> currentUserAuthorization = new AtomicReference<>();
+        ExecutorService serverExecutor = Executors.newCachedThreadPool();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.setExecutor(serverExecutor);
+        server.createContext("/auth/logout", exchange -> {
+            logoutStarted.countDown();
+            try {
+                if (!finishLogout.await(5, TimeUnit.SECONDS)) {
+                    sendJson(exchange, 500, "{\"code\":\"timeout\",\"error\":\"Test timeout\"}");
+                    return;
+                }
+                sendJson(exchange, 200, "{}");
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                sendJson(exchange, 500, "{\"code\":\"interrupted\",\"error\":\"Test interrupted\"}");
+            }
+        });
+        server.createContext("/auth/currentuser", exchange -> {
+            currentUserAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            sendJson(exchange, 200, "{\"username\":\"TestPlayer\",\"uuid\":\""
+                    + UUID.randomUUID() + "\",\"assets\":{},\"properties\":{}}");
+        });
+        server.start();
+        try {
+            RequestFeatureHttpAPIImpl api = new RequestFeatureHttpAPIImpl(
+                    "http://127.0.0.1:" + server.getAddress().getPort());
+            api.restore("old-token", false).join();
+
+            var logout = api.exit();
+            assertTrue(logoutStarted.await(5, TimeUnit.SECONDS), "logout request should reach the server");
+            api.restore("new-token", false).join();
+            finishLogout.countDown();
+            logout.join();
+
+            api.getCurrentUser().join();
+            assertEquals("Bearer new-token", currentUserAuthorization.get());
+        } finally {
+            finishLogout.countDown();
             server.stop(0);
             serverExecutor.shutdownNow();
         }

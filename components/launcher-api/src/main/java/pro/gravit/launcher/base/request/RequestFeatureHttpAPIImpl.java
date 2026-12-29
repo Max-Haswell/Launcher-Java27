@@ -147,17 +147,18 @@ public class RequestFeatureHttpAPIImpl implements AuthFeatureAPI, UserFeatureAPI
 
     @Override
     public CompletableFuture<Void> exit() {
-        var accessToken = Optional.ofNullable(authDataRef.get()).map(e -> e.accessToken);
-        if(accessToken.isEmpty()) {
+        HttpAuthData authData = authDataRef.get();
+        if(authData == null) {
             return CompletableFuture.failedFuture(new RequestException("You are not authorized"));
         }
         return HttpHelper.sendAsync(client, HttpRequest.newBuilder()
                 .POST(HttpRequest.BodyPublishers.noBody())
                 .uri(URI.create(baseUrl.concat("/auth/logout")))
                 .header("Content-Type", "application/json")
-                .header("Authorization", "Bearer "+accessToken.get())
+                .header("Authorization", "Bearer "+authData.accessToken)
                 .build(), new HttpErrorHandler<>(Void.class)).thenApply(HttpHelper.HttpOptional::getOrThrow).thenApply(e -> {
-            authDataRef.set(null);
+            // Do not clear a new session established while the logout request was in flight.
+            authDataRef.compareAndSet(authData, null);
             return e;
         });
     }
