@@ -180,24 +180,15 @@ public class SecurityCheckCommand extends Command {
         //Linux permissions check
         if (JVMHelper.OS_TYPE == JVMHelper.OS.LINUX) {
             try {
-                int uid = 0, gid = 0;
                 String[] status = new String(IOHelper.read(Paths.get("/proc/self/status"))).split("\n");
                 for (String line : status) {
                     String[] parts = line.split(":");
-                    if (parts.length == 0) continue;
-                    if (parts[0].trim().equalsIgnoreCase("Uid")) {
-                        String[] words = parts[1].trim().split(" ");
-                        uid = Integer.parseInt(words[0]);
-                        if (Integer.parseInt(words[0]) == 0 || Integer.parseInt(words[0]) == 0) {
-                            logger.error("The process is started as root! It is not recommended");
-                        }
+                    if (parts.length < 2) continue;
+                    if (parts[0].trim().equalsIgnoreCase("Uid") && containsRootId(parts[1])) {
+                        logger.error("The process has root user credentials! It is not recommended");
                     }
-                    if (parts[0].trim().equalsIgnoreCase("Gid")) {
-                        String[] words = parts[1].trim().split(" ");
-                        gid = Integer.parseInt(words[0]);
-                        if (Integer.parseInt(words[0]) == 0 || Integer.parseInt(words[0]) == 0) {
-                            logger.error("The process is started as root group! It is not recommended");
-                        }
+                    if (parts[0].trim().equalsIgnoreCase("Gid") && containsRootId(parts[1])) {
+                        logger.error("The process has root group credentials! It is not recommended");
                     }
                 }
                 if (checkOtherWriteAccess(IOHelper.getCodeSource(LaunchServer.class))) {
@@ -217,6 +208,15 @@ public class SecurityCheckCommand extends Command {
             }
         }
         logger.info("Check completed");
+    }
+
+    static boolean containsRootId(String idValues) {
+        if (idValues == null || idValues.isBlank()) {
+            return false;
+        }
+        return Arrays.stream(idValues.trim().split("\\s+"))
+                .mapToInt(Integer::parseInt)
+                .anyMatch(id -> id == 0);
     }
 
     public boolean checkOtherWriteAccess(Path file) throws IOException {
