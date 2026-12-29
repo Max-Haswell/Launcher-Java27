@@ -37,6 +37,14 @@ class FileServerHandlerTest {
     }
 
     @Test
+    void directoryRedirectStaysOnTheServerOrigin() {
+        assertEquals("/assets/", FileServerHandler.directoryRedirectPath("//assets"));
+        assertEquals("/", FileServerHandler.directoryRedirectPath(""));
+        assertEquals("/assets/", FileServerHandler.directoryRedirectPath("\\\\assets"));
+        assertEquals("/assets%3Fdownload%3D1/", FileServerHandler.directoryRedirectPath("assets?download=1"));
+    }
+
+    @Test
     void malformedIfModifiedSinceDoesNotBreakFileRequests() {
         assertTrue(!FileServerHandler.isNotModifiedSince("not-an-http-date", 1_700_000_000_000L));
         String validDate = FileServerHandler.dateFormatter.format(Instant.ofEpochMilli(1_700_000_000_000L));

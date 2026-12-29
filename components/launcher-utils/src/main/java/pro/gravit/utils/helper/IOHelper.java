@@ -8,14 +8,14 @@ import java.awt.image.BufferedImage;
 import java.io.*;
 import java.net.*;
 import java.nio.ByteBuffer;
-import java.nio.CharBuffer;
 import java.nio.charset.Charset;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystem;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Collections;
-import java.util.HexFormat;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -521,25 +521,40 @@ public final class IOHelper {
     public static String urlDecodeStrict(String s) {
         var builder = new StringBuilder();
         char[] charArray = s.toCharArray();
-        for (int i = 0; i < charArray.length; i++) {
-            char c = charArray[i];
-            if (c != '%') {
-                builder.append(c);
+        for (int i = 0; i < charArray.length;) {
+            if (charArray[i] != '%') {
+                builder.append(charArray[i++]);
                 continue;
             }
 
-            if (i + 2 >= charArray.length) {
-                return null;
+            var bytes = new ByteArrayOutputStream();
+            while (i < charArray.length && charArray[i] == '%') {
+                if (i + 2 >= charArray.length) return null;
+                int high = hexValue(charArray[i + 1]);
+                int low = hexValue(charArray[i + 2]);
+                if (high < 0 || low < 0) return null;
+                bytes.write((high << 4) | low);
+                i += 3;
             }
 
-            var buffer = UNICODE_CHARSET.decode(ByteBuffer.wrap(HexFormat.of().parseHex(CharBuffer.wrap(charArray, i + 1, 2))));
-
-            builder.append(buffer);
-
-            i += 2;
+            try {
+                builder.append(UNICODE_CHARSET.newDecoder()
+                        .onMalformedInput(CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(CodingErrorAction.REPORT)
+                        .decode(ByteBuffer.wrap(bytes.toByteArray())));
+            } catch (CharacterCodingException e) {
+                return null;
+            }
         }
 
         return builder.toString();
+    }
+
+    private static int hexValue(char c) {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
     }
 
     public static String getPathFromUrlFragment(String urlFragment) {

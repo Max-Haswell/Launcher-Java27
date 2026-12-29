@@ -14,6 +14,7 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.RandomAccessFile;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
@@ -111,6 +112,21 @@ public class FileServerHandler extends SimpleChannelInboundHandler<FullHttpReque
                 .replace(">", "&gt;")
                 .replace("\"", "&quot;")
                 .replace("'", "&#39;");
+    }
+
+    static String directoryRedirectPath(String relativePath) {
+        String path = relativePath.replace('\\', '/');
+        while (path.startsWith("/")) path = path.substring(1);
+        while (path.endsWith("/")) path = path.substring(0, path.length() - 1);
+        if (path.isEmpty()) return "/";
+
+        StringBuilder redirectPath = new StringBuilder("/");
+        String[] segments = path.split("/", -1);
+        for (int i = 0; i < segments.length; i++) {
+            if (i > 0) redirectPath.append('/');
+            redirectPath.append(URLEncoder.encode(segments[i], StandardCharsets.UTF_8).replace("+", "%20"));
+        }
+        return redirectPath.append('/').toString();
     }
 
     static boolean isNotModifiedSince(String ifModifiedSince, long fileLastModifiedMillis) {
@@ -217,16 +233,16 @@ public class FileServerHandler extends SimpleChannelInboundHandler<FullHttpReque
         }
 
         // URLDecoder tries to decode string as application/x-www-form-urlencoded which allows + character to be used as space escape therefore breaking file names with +
-        final String uri = IOHelper.urlDecodeStrict(request.uri());
+        final String uri = IOHelper.urlDecodeStrict(IOHelper.getPathFromUrlFragment(request.uri()));
         final String path;
 
         if (uri == null) {
-            sendError(ctx, NOT_FOUND);
+            sendError(ctx, BAD_REQUEST);
             return;
         }
 
         try {
-            path = Paths.get(IOHelper.getPathFromUrlFragment(uri)).normalize().toString().substring(1);
+            path = Paths.get(uri).normalize().toString().substring(1);
         } catch (InvalidPathException e) {
             sendError(ctx, BAD_REQUEST);
             return;
@@ -253,7 +269,7 @@ public class FileServerHandler extends SimpleChannelInboundHandler<FullHttpReque
                 if (uri.endsWith("/")) {
                     sendListing(ctx, file, uri, showHiddenFiles);
                 } else {
-                    sendRedirect(ctx, uri + '/');
+                    sendRedirect(ctx, directoryRedirectPath(path));
                 }
             } else sendError(ctx, NOT_FOUND); // can not handle dirs
             return;
