@@ -28,7 +28,10 @@ public class SQLUserStore implements UserStore {
             insert into `gravit_user` (uuid, username) values (?, ?)
             """;
     private static final String DELETE_USER_BY_NAME = """
-            delete `gravit_user` where username = ?
+            delete from `gravit_user` where username = ? and uuid <> ?
+            """;
+    private static final String UPDATE_USER_BY_UUID = """
+            update `gravit_user` set username = ? where uuid = ?
             """;
     private static final String SELECT_USER_BY_NAME = """
             select uuid, username from `gravit_user` where username = ?
@@ -91,14 +94,22 @@ public class SQLUserStore implements UserStore {
             connection.setAutoCommit(false);
             var savepoint = connection.setSavepoint();
             try (var deleteUserStmt = connection.prepareStatement(DELETE_USER_BY_NAME);
+                 var updateUserStmt = connection.prepareStatement(UPDATE_USER_BY_UUID);
                  var insertUserStmt = connection.prepareStatement(INSERT_USER)) {
+                String uuid = user.getUUID().toString();
                 deleteUserStmt.setString(1, user.getUsername());
+                deleteUserStmt.setString(2, uuid);
                 deleteUserStmt.execute();
-                insertUserStmt.setString(1, user.getUUID().toString());
-                insertUserStmt.setString(2, user.getUsername());
-                insertUserStmt.execute();
+
+                updateUserStmt.setString(1, user.getUsername());
+                updateUserStmt.setString(2, uuid);
+                if (updateUserStmt.executeUpdate() == 0) {
+                    insertUserStmt.setString(1, uuid);
+                    insertUserStmt.setString(2, user.getUsername());
+                    insertUserStmt.execute();
+                }
                 connection.commit();
-                logger.debug("User saved. UUID: {}, username: %s".formatted(user.getUUID(), user.getUsername()));
+                logger.debug("User saved. UUID: {}, username: {}", uuid, user.getUsername());
             } catch (Exception e) {
                 connection.rollback(savepoint);
                 throw e;
