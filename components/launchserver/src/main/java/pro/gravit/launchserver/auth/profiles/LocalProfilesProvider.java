@@ -313,6 +313,34 @@ public class LocalProfilesProvider extends ProfilesProvider implements Reconfigu
         }
     }
 
+    private static Path resolveUpdatePath(Path updatesDirPath, String relativePath, boolean allowRoot) throws IOException {
+        if (updatesDirPath == null || relativePath == null || (!allowRoot && relativePath.isBlank())) {
+            throw new IOException("Update action path must be specified");
+        }
+        Path root = updatesDirPath.toAbsolutePath().normalize();
+        Path relative;
+        try {
+            relative = Path.of(relativePath);
+        } catch (InvalidPathException e) {
+            throw new IOException("Invalid update action path: " + relativePath, e);
+        }
+        if (relative.isAbsolute()) {
+            throw new IOException("Update action path must be relative: " + relativePath);
+        }
+        Path resolved = root.resolve(relative).normalize();
+        if (!resolved.startsWith(root) || (!allowRoot && resolved.equals(root))) {
+            throw new IOException("Update action path escapes its root: " + relativePath);
+        }
+        Path current = root;
+        for (Path component : root.relativize(resolved)) {
+            current = current.resolve(component);
+            if (Files.isSymbolicLink(current)) {
+                throw new IOException("Update action path traverses a symbolic link: " + current);
+            }
+        }
+        return resolved;
+    }
+
     public static void execute(HashedDir dir, Path updatesDirPath, List<ProfileAction> actions) throws IOException {
         for(var action : actions) {
             execute(dir, updatesDirPath, action);
@@ -322,7 +350,7 @@ public class LocalProfilesProvider extends ProfilesProvider implements Reconfigu
     public static void execute(HashedDir dir, Path updatesDirPath, ProfileAction action) throws IOException {
         switch (action.type()) {
             case UPLOAD -> {
-                Path target = updatesDirPath.resolve(action.target());
+                Path target = resolveUpdatePath(updatesDirPath, action.target(), action.source() != null);
                 if(action.source() == null) {
                     IOHelper.createParentDirs(target);
                     try (var input = action.input().get()) {
@@ -343,27 +371,42 @@ public class LocalProfilesProvider extends ProfilesProvider implements Reconfigu
                 }
             }
             case COPY -> {
-                Path source = updatesDirPath.resolve(action.source());
-                Path target = updatesDirPath.resolve(action.target());
-                if(source.toAbsolutePath().equals(target.toAbsolutePath())) {
+                Path source = resolveUpdatePath(updatesDirPath, action.source(), false);
+                Path target = resolveUpdatePath(updatesDirPath, action.target(), false);
+                if(source.equals(target)) {
                     return;
                 }
                 IOHelper.createParentDirs(target);
                 IOHelper.copy(source, target);
             }
             case MOVE -> {
-                Path source = updatesDirPath.resolve(action.source());
-                Path target = updatesDirPath.resolve(action.target());
-                if(source.toAbsolutePath().equals(target.toAbsolutePath())) {
+                Path source = resolveUpdatePath(updatesDirPath, action.source(), false);
+                Path target = resolveUpdatePath(updatesDirPath, action.target(), false);
+                if(source.equals(target)) {
                     return;
                 }
                 IOHelper.createParentDirs(target);
                 IOHelper.move(source, target);
             }
             case DELETE -> {
-                Path target = updatesDirPath.resolve(action.target());
-                if(Files.isDirectory(target)) {
-                    IOHelper.deleteDir(target, true);
+                Path target = resolveUpdatePath(updatesDirPath, action.target(), false);
+                if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                    Files.walkFileTree(target, new SimpleFileVisitor<>() {
+                        @Override
+                        public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                            Files.delete(file);
+                            return FileVisitResult.CONTINUE;
+                        }
+
+                        @Override
+                        public FileVisitResult postVisitDirectory(Path directory, IOException error) throws IOException {
+                            if (error != null) {
+                                throw error;
+                            }
+                            Files.delete(directory);
+                            return FileVisitResult.CONTINUE;
+                        }
+                    });
                 }
             }
         }

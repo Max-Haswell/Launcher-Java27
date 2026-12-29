@@ -12,11 +12,50 @@ import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LocalProfilesProviderTest {
     @TempDir
     Path tempDir;
+
+    @Test
+    void deleteActionRemovesRegularFilesAndNestedDirectories() throws IOException {
+        Path nestedFile = tempDir.resolve("nested/file.txt");
+        Files.createDirectories(nestedFile.getParent());
+        Files.writeString(nestedFile, "remove me");
+
+        LocalProfilesProvider.execute(new HashedDir(), tempDir,
+                new ProfileAction(ProfileAction.ProfileActionType.DELETE, null, "nested", null, null, false));
+
+        assertFalse(Files.exists(nestedFile));
+        assertFalse(Files.exists(nestedFile.getParent()));
+    }
+
+    @Test
+    void deleteActionRemovesARegularFile() throws IOException {
+        Path file = tempDir.resolve("remove.txt");
+        Files.writeString(file, "remove me");
+
+        LocalProfilesProvider.execute(new HashedDir(), tempDir,
+                new ProfileAction(ProfileAction.ProfileActionType.DELETE, null, "remove.txt", null, null, false));
+
+        assertFalse(Files.exists(file));
+    }
+
+    @Test
+    void updateActionCannotDeleteFilesOutsideTheUpdatesDirectory() throws IOException {
+        Path updatesDir = tempDir.resolve("updates");
+        Files.createDirectories(updatesDir);
+        Path outsideFile = tempDir.resolve("outside.txt");
+        Files.writeString(outsideFile, "keep me");
+
+        assertThrows(IOException.class, () -> LocalProfilesProvider.execute(new HashedDir(), updatesDir,
+                new ProfileAction(ProfileAction.ProfileActionType.DELETE, null, "../outside.txt", null, null, false)));
+
+        assertTrue(Files.exists(outsideFile));
+    }
 
     @Test
     void closesStreamAfterLocalFileUpload() throws IOException {
