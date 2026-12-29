@@ -588,23 +588,31 @@ public abstract class AbstractSQLCoreProvider extends AuthCoreProvider implement
         }
     }
 
+    static String makeRolePermissionsQuery(String permissionColumn, String permissionsTable, String permissionsUUIDColumn,
+                                           String rolesTable, String rolesUUIDColumn, String rolesNameColumn) {
+        return """
+                WITH RECURSIVE req AS (
+                  SELECT p.%s FROM %s p WHERE p.%s = ?
+                  UNION ALL
+                  SELECT p.%s FROM %s p
+                  INNER JOIN %s r ON p.%s = r.%s
+                  INNER JOIN req ON r.%s = substring(req.%s FROM 6)
+                                 OR r.%s = substring(req.%s FROM 6)
+                ) SELECT * FROM req""".formatted(
+                permissionColumn, permissionsTable, permissionsUUIDColumn,
+                permissionColumn, permissionsTable,
+                rolesTable, permissionsUUIDColumn, rolesUUIDColumn,
+                rolesUUIDColumn, permissionColumn,
+                rolesNameColumn, permissionColumn);
+    }
+
     private void buildPermissionQueries() {
         if (!isPermissionsEnabled()) return;
 
         if (isRolesEnabled()) {
-            queryPermissionsByUUIDSQL = resolve(customQueryPermissionsByUUIDSQL, """
-                    WITH RECURSIVE req AS (
-                      SELECT p.%s FROM %s p WHERE p.%s = ?
-                      UNION ALL
-                      SELECT p.%s FROM %s p
-                      INNER JOIN %s r ON p.%s = r.%s
-                      INNER JOIN req ON r.%s = substring(req.%s FROM 6)
-                                     OR r.name = substring(req.%s FROM 6)
-                    ) SELECT * FROM req""".formatted(
-                    permissionsPermissionColumn, permissionsTable, permissionsUUIDColumn,
-                    permissionsPermissionColumn, permissionsTable,
-                    rolesTable, permissionsUUIDColumn, rolesUUIDColumn,
-                    rolesUUIDColumn, permissionsPermissionColumn, permissionsPermissionColumn));
+            queryPermissionsByUUIDSQL = resolve(customQueryPermissionsByUUIDSQL,
+                    makeRolePermissionsQuery(permissionsPermissionColumn, permissionsTable, permissionsUUIDColumn,
+                            rolesTable, rolesUUIDColumn, rolesNameColumn));
 
             queryRolesByUserUUID = resolve(customQueryRolesByUserUUID, """
                     SELECT r.%s FROM %s r
