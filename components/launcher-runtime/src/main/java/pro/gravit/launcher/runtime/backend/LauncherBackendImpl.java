@@ -47,8 +47,10 @@ import java.time.ZoneOffset;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -81,8 +83,8 @@ public class LauncherBackendImpl implements LauncherBackendAPI, TextureUploadExt
     private volatile CompletableFuture<Void> processHardwareFuture;
     private volatile Path vfsRootPath;
     private volatile JsonConfigurable<OfflineModeStorageData> offlineModeStorageDataJsonConfigurable;
-    private final Map<UUID, CompletableFuture<ServerPingInfo>> pingFutures = new ConcurrentHashMap<>();
-    private final Map<UUID, CompletableFuture<ServerPingInfo>> profilePingFutures = new ConcurrentHashMap<>();
+    private final ConcurrentMap<UUID, CompletableFuture<ServerPingInfo>> pingFutures = new ConcurrentHashMap<>();
+    private final ConcurrentMap<UUID, CompletableFuture<ServerPingInfo>> profilePingFutures = new ConcurrentHashMap<>();
 
     @Override
     public void setCallback(MainCallback callback) {
@@ -458,10 +460,21 @@ public class LauncherBackendImpl implements LauncherBackendAPI, TextureUploadExt
                 && JVMHelper.ARCH_TYPE == JVMHelper.ARCH.ARM64;
     }
 
+    static <T> CompletableFuture<Void> expirePingCacheEntry(
+            ConcurrentMap<UUID, CompletableFuture<T>> cache,
+            UUID profileUUID,
+            CompletableFuture<T> future,
+            long timeoutMillis) {
+        return future.handle((result, failure) -> null)
+                .thenRunAsync(() -> cache.remove(profileUUID, future),
+                        CompletableFuture.delayedExecutor(timeoutMillis, TimeUnit.MILLISECONDS));
+    }
+
     @Override
     public CompletableFuture<ServerPingInfo> pingServer(ProfileFeatureAPI.ClientProfile profile) {
         return pingFutures.computeIfAbsent(profile.getUUID(), (k) -> {
             CompletableFuture<ServerPingInfo> future = new CompletableFuture<>();
+            expirePingCacheEntry(pingFutures, k, future, IOHelper.SOCKET_TIMEOUT);
             Thread.ofVirtual().start(() -> {
                 try {
                     ServerPinger pinger = new ServerPinger((ClientProfile) profile);
@@ -478,6 +491,7 @@ public class LauncherBackendImpl implements LauncherBackendAPI, TextureUploadExt
     public CompletableFuture<ServerPingInfo> pingProfileServers(ProfileFeatureAPI.ClientProfile profile) {
         return profilePingFutures.computeIfAbsent(profile.getUUID(), (k) -> {
             CompletableFuture<ServerPingInfo> future = new CompletableFuture<>();
+            expirePingCacheEntry(profilePingFutures, k, future, IOHelper.SOCKET_TIMEOUT);
             Thread.ofVirtual().start(() -> {
                 try {
                     ClientProfile clientProfile = (ClientProfile) profile;
