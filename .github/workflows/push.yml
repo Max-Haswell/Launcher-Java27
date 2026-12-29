@@ -75,7 +75,9 @@ jobs:
           python3 -m unittest discover -s scripts -p 'test_*.py'
 
       - name: Build with Gradle
-        run: ./gradlew -PreleaseVersion=${{ env.RELEASE_VERSION }} build
+        run: |
+          set -o pipefail
+          ./gradlew -PreleaseVersion=${{ env.RELEASE_VERSION }} build --stacktrace 2>&1 | tee gradle-build.log
 
       - name: Report Gradle test failures
         if: failure()
@@ -106,6 +108,10 @@ jobs:
           if failures == 0:
               print("::error title=Gradle build failure::No failed JUnit XML test case was found; check compilation and Gradle task errors.")
           PY
+
+      - name: Report Gradle build diagnostics
+        if: failure()
+        run: python3 scripts/report_gradle_build_errors.py gradle-build.log
 
       - name: Create artifacts
         run: |
@@ -262,6 +268,10 @@ jobs:
           & .\gradlew.bat build --stacktrace --info 2>&1 | Tee-Object -FilePath windows-gradle.log
           $gradleExitCode = $LASTEXITCODE
           exit $gradleExitCode
+      - name: Report Gradle build diagnostics
+        if: failure()
+        shell: pwsh
+        run: python scripts/report_gradle_build_errors.py windows-gradle.log
       - name: Report Windows test failures
         if: always()
         shell: pwsh
