@@ -509,6 +509,20 @@ public class RequestFeatureHttpAPIImpl implements AuthFeatureAPI, UserFeatureAPI
         }
 
         @Override
+        public HttpHelper.HttpOptional<T, ErrorResponse> apply(HttpResponse<InputStream> response) {
+            int statusCode = response.statusCode();
+            if (type == Void.class && statusCode >= 200 && statusCode < 300) {
+                try {
+                    response.body().close();
+                } catch (IOException e) {
+                    throw new RuntimeException("Failed to close empty HTTP response body", e);
+                }
+                return new HttpHelper.HttpOptional<>(null, null, statusCode);
+            }
+            return HttpHelper.HttpJsonErrorHandler.super.apply(response);
+        }
+
+        @Override
         public HttpHelper.HttpOptional<T, ErrorResponse> applyJson(JsonElement response, int statusCode) {
             if(statusCode >= 300 || statusCode < 200) {
                 return new HttpHelper.HttpOptional<>(null, Launcher.gsonManager.gson.fromJson(response, ErrorResponse.class), statusCode);

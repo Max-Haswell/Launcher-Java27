@@ -155,7 +155,7 @@ class RequestFeatureHttpAPIImplTest {
                     sendJson(exchange, 500, "{\"code\":\"timeout\",\"error\":\"Test timeout\"}");
                     return;
                 }
-                sendJson(exchange, 200, "{}");
+                sendEmptyResponse(exchange, 200);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 sendJson(exchange, 500, "{\"code\":\"interrupted\",\"error\":\"Test interrupted\"}");
@@ -217,6 +217,11 @@ class RequestFeatureHttpAPIImplTest {
             server.stop(0);
             serverExecutor.shutdownNow();
         }
+    }
+
+    private static void sendEmptyResponse(HttpExchange exchange, int statusCode) throws IOException {
+        exchange.sendResponseHeaders(statusCode, -1);
+        exchange.close();
     }
 
     private static void sendJson(HttpExchange exchange, int statusCode, String body) throws IOException {
