@@ -220,6 +220,12 @@ public abstract class AbstractSQLCoreProvider extends AuthCoreProvider implement
         return new AuthManager.AuthReport(null, accessToken, refreshToken, expireSeconds, createSession(user));
     }
 
+    static void validateMultiPasswordSize(List<AuthRequest.AuthPasswordInterface> passwords) throws AuthException {
+        if(passwords == null || passwords.size() != 2) {
+            throw AuthException.wrongPassword();
+        }
+    }
+
     @Override
     public AuthManager.AuthReport authorize(
             String login,
@@ -246,9 +252,7 @@ public abstract class AbstractSQLCoreProvider extends AuthCoreProvider implement
                 throw AuthException.wrongPassword();
             }
         } else if(password instanceof AuthMultiPassword multi) {
-            if(multi.list == null || multi.list.isEmpty()) {
-                throw AuthException.wrongPassword();
-            }
+            validateMultiPasswordSize(multi.list);
             if(multi.list.get(0) instanceof AuthPlainPassword plain) {
                 plainPassword = plain.password;
             } else {
