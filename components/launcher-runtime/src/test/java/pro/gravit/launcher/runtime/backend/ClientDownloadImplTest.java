@@ -40,4 +40,19 @@ class ClientDownloadImplTest {
                 () -> ClientDownloadImpl.resolveTargetPath(root, "../outside"));
         org.junit.jupiter.api.Assertions.assertTrue(failure.getMessage().contains("escapes the target directory"));
     }
+
+    @Test
+    void rejectsAbsoluteProfileDirectories() {
+        String absolutePath = Path.of(System.getProperty("java.io.tmpdir"), "outside").toAbsolutePath().toString();
+        IOException failure = assertThrows(IOException.class,
+                () -> ClientDownloadImpl.resolveTargetPath(Path.of("build", "updates"), absolutePath));
+        org.junit.jupiter.api.Assertions.assertTrue(failure.getMessage().contains("must be relative"));
+    }
+
+    @Test
+    void resolvesSafeProfileDirectoriesUnderTheUpdateRoot() throws IOException {
+        Path root = Path.of("build", "updates");
+        Path result = ClientDownloadImpl.resolveTargetPath(root, "profiles/client");
+        assertEquals(root.toAbsolutePath().normalize().resolve("profiles/client"), result);
+    }
 }

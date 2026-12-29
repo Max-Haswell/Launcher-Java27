@@ -68,8 +68,15 @@ public class ClientDownloadImpl {
     }
 
     CompletableFuture<DownloadedDir> downloadAsset(String dirName, FileNameMatcher matcher, String assetIndexString, LauncherBackendAPI.DownloadCallback callback) {
-        Path targetDir = DirBridge.dirUpdates.resolve(dirName);
-        Path assetIndexPath = targetDir.resolve("indexes").resolve(assetIndexString+".json");
+        Path targetDir;
+        Path assetIndexPath;
+        try {
+            targetDir = resolveTargetPath(DirBridge.dirUpdates, dirName);
+            Path indexDir = resolveTargetPath(targetDir, "indexes");
+            assetIndexPath = resolveTargetPath(indexDir, assetIndexString + ".json");
+        } catch (IOException e) {
+            return CompletableFuture.failedFuture(e);
+        }
         return LauncherAPIHolder.profile().fetchUpdateInfo(dirName).thenComposeAsync((response) -> {
                     callback.onStage(LauncherBackendAPI.DownloadCallback.STAGE_ASSET_VERIFY);
                     return verifyAssetIndex(assetIndexString, response, assetIndexPath, targetDir);
@@ -111,13 +118,23 @@ public class ClientDownloadImpl {
     }
 
     CompletableFuture<DownloadedDir> downloadDir(String dirName, FileNameMatcher matcher, LauncherBackendAPI.DownloadCallback callback) {
-        Path targetDir = DirBridge.dirUpdates.resolve(dirName);
+        Path targetDir;
+        try {
+            targetDir = resolveTargetPath(DirBridge.dirUpdates, dirName);
+        } catch (IOException e) {
+            return CompletableFuture.failedFuture(e);
+        }
         return LauncherAPIHolder.profile().fetchUpdateInfo(dirName)
                 .thenCompose(response -> downloadDir(targetDir, response, matcher, callback, e -> e));
     }
 
     CompletableFuture<DownloadedDir> downloadDir(String dirName, FileNameMatcher matcher, OptionalView view, LauncherBackendAPI.DownloadCallback callback) {
-        Path targetDir = DirBridge.dirUpdates.resolve(dirName);
+        Path targetDir;
+        try {
+            targetDir = resolveTargetPath(DirBridge.dirUpdates, dirName);
+        } catch (IOException e) {
+            return CompletableFuture.failedFuture(e);
+        }
         return LauncherAPIHolder.profile().fetchUpdateInfo(dirName)
                 .thenCompose(response -> {
                     var hashedDir = response.getHashedDir();

@@ -251,7 +251,12 @@ public class LauncherBackendImpl implements LauncherBackendAPI, TextureUploadExt
         if(LauncherAPIHolder.auth() instanceof RequestOfflineModeAPIImpl impl && offlineModeStorageData != null && offlineModeStorageData.profiles != null) {
             impl.setOfflineProfiles(new ArrayList<>(offlineModeStorageData.profiles));
             impl.setOfflineUpdateProvider((dirName) -> CompletableFuture.supplyAsync(() -> {
-                Path path = DirBridge.dirUpdates.resolve(dirName);
+                Path path;
+                try {
+                    path = ClientDownloadImpl.resolveTargetPath(DirBridge.dirUpdates, dirName);
+                } catch (IOException e) {
+                    throw new RequestException("Invalid update directory: " + dirName, e);
+                }
                 if(Files.notExists(path)) {
                     throw new RequestException(String.format("Dir '%s' not found", path));
                 }
@@ -434,7 +439,13 @@ public class LauncherBackendImpl implements LauncherBackendAPI, TextureUploadExt
                 if (!JVMHelper.OS_TYPE.name.equals(os)) {
                     continue;
                 }
-                Path javaDirectory = DirBridge.dirUpdates.resolve(javaDir);
+                Path javaDirectory;
+                try {
+                    javaDirectory = ClientDownloadImpl.resolveTargetPath(DirBridge.dirUpdates, javaDir);
+                } catch (IOException e) {
+                    logger.warn("Ignoring custom Java directory outside the updates directory: {}", javaDir);
+                    continue;
+                }
                 logger.debug("In-Launcher Java Version found: Java {} b{} {} javafx {}", version, build, arch.name, Boolean.toString(javafx));
                 JavaHelper.JavaVersion javaVersion = new JavaHelper.JavaVersion(javaDirectory, version, build,
                         arch, javafx);
