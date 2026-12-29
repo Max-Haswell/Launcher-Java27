@@ -72,13 +72,19 @@ jobs:
       - name: Apply submodule source fixes
         run: |
           python3 scripts/apply_mirrorhelper_preflight.py
+          python3 scripts/apply_mod_filename_safety.py
           python3 scripts/apply_mirrorhelper_installer_fixes.py
+          python3 scripts/apply_installer_output_safety.py
+          python3 scripts/apply_maven_repository_url_fix.py
+          python3 scripts/apply_lwjgl_metadata_xml_safety.py
           python3 scripts/apply_process_interrupt_fixes.py
           python3 scripts/apply_mdns_client_fix.py
           python3 scripts/apply_module_interrupt_fixes.py
           python3 scripts/apply_mojang_entitlement_check.py
           python3 scripts/apply_fileauth_session_fixes.py
           python3 scripts/apply_remotecontrol_log_isolation.py
+          python3 scripts/apply_workspace_path_safety.py
+          python3 scripts/apply_prism_install_arguments_fix.py
           python3 -m unittest discover -s scripts -p 'test_*.py'
 
       - name: Build with Gradle
@@ -253,7 +259,15 @@ jobs:
         run: |
           python scripts/apply_mirrorhelper_preflight.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/apply_mod_filename_safety.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/apply_mirrorhelper_installer_fixes.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/apply_installer_output_safety.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/apply_maven_repository_url_fix.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/apply_lwjgl_metadata_xml_safety.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/apply_process_interrupt_fixes.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -266,6 +280,10 @@ jobs:
           python scripts/apply_fileauth_session_fixes.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/apply_remotecontrol_log_isolation.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/apply_workspace_path_safety.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/apply_prism_install_arguments_fix.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s scripts -p 'test_*.py'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

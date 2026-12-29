@@ -1,0 +1,21 @@
+diff --git a/MirrorHelper_module/src/main/java/pro/gravit/launchermodules/mirrorhelper/PrismInstallClient.java b/MirrorHelper_module/src/main/java/pro/gravit/launchermodules/mirrorhelper/PrismInstallClient.java
+index 091e139..a4068ec 100644
+--- a/MirrorHelper_module/src/main/java/pro/gravit/launchermodules/mirrorhelper/PrismInstallClient.java
++++ b/MirrorHelper_module/src/main/java/pro/gravit/launchermodules/mirrorhelper/PrismInstallClient.java
+@@ -48,7 +48,7 @@ public class PrismInstallClient extends InstallClient {
+             ret.mainClass = obj.get("mainClass").getAsString();
+         }
+         if(obj.has("minecraftArguments")) {
+-            ret.mainClass = obj.get("minecraftArguments").getAsString();
++            ret.minecraftArguments = obj.get("minecraftArguments").getAsString();
+         }
+         for (JsonElement e : libraries) {
+             if (e.isJsonObject() && e.getAsJsonObject().has("downloads")) {
+@@ -137,6 +137,7 @@ public class PrismInstallClient extends InstallClient {
+             Path sourceFile = prismLibrariesDir.resolve(l.path);
+             if(Files.notExists(sourceFile)) {
+                 logger.warn("Skip {}: {} not found", l.name, sourceFile);
++                continue;
+             }
+             Path targetFile = clientPath.resolve("libraries").resolve(l.path);
+             logger.debug("Copy {} into {}", sourceFile, targetFile);
