@@ -295,14 +295,21 @@ public final class LaunchServer implements Runnable, AutoCloseable, Reconfigurab
         }
     }
 
+    static String validateTempPathPart(String value) {
+        return IOHelper.verifyFileName(value);
+    }
+
     public Path createTempDirectory(String name) throws IOException {
-        var path = tmpDir.resolve(String.format("launchserver-%s-%s", name, SecurityHelper.randomStringToken()));
+        String safeName = validateTempPathPart(name);
+        var path = tmpDir.resolve(String.format("launchserver-%s-%s", safeName, SecurityHelper.randomStringToken()));
         Files.createDirectories(path);
         return path;
     }
 
     public Path createTempFilePath(String name, String ext) throws IOException {
-        var path = tmpDir.resolve(String.format("launchserver-%s-%s.%s", name, SecurityHelper.randomStringToken(), ext));
+        String safeName = validateTempPathPart(name);
+        String safeExt = validateTempPathPart(ext);
+        var path = tmpDir.resolve(String.format("launchserver-%s-%s.%s", safeName, SecurityHelper.randomStringToken(), safeExt));
         IOHelper.createParentDirs(path);
         return path;
     }
