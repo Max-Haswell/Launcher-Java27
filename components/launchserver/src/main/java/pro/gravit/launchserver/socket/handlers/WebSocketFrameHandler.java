@@ -73,7 +73,7 @@ public class WebSocketFrameHandler extends SimpleChannelInboundHandler<WebSocket
                     logger.trace("WebSocket message received from {} ({} characters)", context.ip == null ? IOHelper.getIP(ctx.channel().remoteAddress()) : context.ip, textWebSocketFrame.text().length());
                 }
                 try {
-                    service.process(ctx, textWebSocketFrame, client, context.ip, connectUUID);
+                    service.process(ctx, textWebSocketFrame, client, WebSocketService.getIPFromContext(ctx), connectUUID);
                 } catch (Throwable ex) {
                     logger.warn("Client {} send invalid request. Connection force closed.", context.ip == null ? IOHelper.getIP(ctx.channel().remoteAddress()) : context.ip);
                     if (logger.isTraceEnabled()) {
