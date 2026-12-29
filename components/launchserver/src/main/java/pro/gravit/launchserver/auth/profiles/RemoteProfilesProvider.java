@@ -21,7 +21,12 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -284,6 +289,34 @@ public class RemoteProfilesProvider extends ProfilesProvider {
         }
     }
 
+    static void deleteSourceContents(Path source) throws IOException {
+        if (!Files.exists(source, LinkOption.NOFOLLOW_LINKS)) return;
+        if (Files.isDirectory(source, LinkOption.NOFOLLOW_LINKS)) {
+            try (var children = Files.newDirectoryStream(source)) {
+                for (Path child : children) deleteSourceTree(child);
+            }
+        } else {
+            Files.delete(source);
+        }
+    }
+
+    private static void deleteSourceTree(Path source) throws IOException {
+        Files.walkFileTree(source, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                Files.delete(file);
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult postVisitDirectory(Path dir, IOException error) throws IOException {
+                if (error != null) throw error;
+                Files.delete(dir);
+                return FileVisitResult.CONTINUE;
+            }
+        });
+    }
+
     public void execute(HashedDir dir, ProfileAction action) throws IOException {
         switch (action.type()) {
             case UPLOAD -> {
@@ -318,6 +351,9 @@ public class RemoteProfilesProvider extends ProfilesProvider {
                         }
                         return HashedDir.WalkAction.CONTINUE;
                     });
+                }
+                if (action.deleteSource() && action.source() != null) {
+                    deleteSourceContents(Path.of(action.source()));
                 }
             }
             case COPY -> {
