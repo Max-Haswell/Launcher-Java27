@@ -1,12 +1,16 @@
 import unittest
 
 from apply_installer_output_safety import BASE, HELPER_SOURCE, TEST_SOURCE, apply_patch
-from apply_mirrorhelper_installer_fixes import main as apply_base_installer_fixes
+from apply_mirrorhelper_installer_fixes import patch_authlib_text as apply_authlib_fixes, patch_text as apply_base_installer_fixes
 
 
 class InstallerOutputSafetyPatchTest(unittest.TestCase):
     def test_installer_profiles_are_selected_and_cleaned_safely(self):
-        apply_base_installer_fixes()
+        for source_path, loader in ((BASE / "FabricInstallerCommand.java", "Fabric"),
+                                    (BASE / "QuiltInstallerCommand.java", "Quilt")):
+            source_path.write_text(apply_base_installer_fixes(source_path.read_text(encoding="utf-8"), loader), encoding="utf-8")
+        authlib = BASE.parent / "commands/PatchAuthlibCommand.java"
+        authlib.write_text(apply_authlib_fixes(authlib.read_text(encoding="utf-8")), encoding="utf-8")
         apply_patch()
         apply_patch()
 
