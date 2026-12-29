@@ -64,7 +64,7 @@ public class ComponentCommand extends Command {
             }
             server.unregisterObject("component." + componentName, component);
             server.config.components.remove(componentName);
-            logger.info("Component %s unloaded. Use 'config launchserver save' to save changes");
+            logger.info("Component {} unloaded. Use 'config launchserver save' to save changes", componentName);
         }
     }
 
@@ -79,7 +79,7 @@ public class ComponentCommand extends Command {
             String componentName = args[0];
             Class<? extends Component> componentClass = Component.providers.getClass(args[1]);
             if (componentClass == null) {
-                logger.error("Component type {} not registered", componentName);
+                logger.error("Component type {} not registered", args[1]);
                 return;
             }
             try {
@@ -95,7 +95,7 @@ public class ComponentCommand extends Command {
                 server.config.components.put(componentName, component);
                 component.init(server);
                 server.registerObject("component." + componentName, component);
-                logger.info("Component %s ready. Use 'config launchserver save' to save changes");
+                logger.info("Component {} ready. Use 'config launchserver save' to save changes", componentName);
             } catch (Throwable throwable) {
                 logger.error(throwable);
             }
