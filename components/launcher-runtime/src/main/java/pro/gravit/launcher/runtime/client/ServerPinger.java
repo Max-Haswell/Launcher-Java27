@@ -185,11 +185,15 @@ public final class ServerPinger {
         return new Result(online, max, response);
     }
 
+    static boolean isCacheExpired(Instant cacheTime, Instant now) {
+        return cacheTime == null || Duration.between(cacheTime, now).toMillis() >= IOHelper.SOCKET_TIMEOUT;
+    }
+
     public Result ping() throws IOException {
         Instant now = Instant.now();
         synchronized (cacheLock) {
             // Update ping cache
-            if (cacheTime == null || Duration.between(now, cacheTime).toMillis() >= IOHelper.SOCKET_TIMEOUT) {
+            if (isCacheExpired(cacheTime, now)) {
                 cacheTime = now;
                 try {
                     cache = doPing();
