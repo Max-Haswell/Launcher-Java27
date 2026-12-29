@@ -91,6 +91,27 @@ public abstract class AuthCoreProvider implements AutoCloseable, Reconfigurable 
         return List.of(new AuthPasswordDetails());
     }
 
+    static RegistrationArguments parseRegistrationArguments(String[] args) {
+        if (args.length < 3) {
+            throw new IllegalArgumentException("Registration requires username, email, and password");
+        }
+        Map<String, String> extraData = null;
+        if (args.length > 3) {
+            Type typeOfMap = new TypeToken<Map<String, String>>() {
+            }.getType();
+            extraData = Launcher.gsonManager.gson.fromJson(args[3], typeOfMap);
+        }
+        String passwordData = args[2];
+        AuthRequest.AuthPasswordInterface password = passwordData.startsWith("{")
+                ? Launcher.gsonManager.gson.fromJson(passwordData, AuthRequest.AuthPasswordInterface.class)
+                : new AuthPlainPassword(passwordData);
+        return new RegistrationArguments(args[0], args[1], password, extraData);
+    }
+
+    record RegistrationArguments(String username, String email,
+                                 AuthRequest.AuthPasswordInterface password, Map<String, String> extraData) {
+    }
+
     @Override
     public Map<String, Command> getCommands() {
         Map<String, Command> map = defaultCommandsMap();
@@ -252,23 +273,10 @@ public abstract class AuthCoreProvider implements AutoCloseable, Reconfigurable 
                 map.put("register", new SubCommand("[username] [email] [plain or json password] (json args)", "Register new user") {
                     @Override
                     public void invoke(String... args) throws Exception {
-                        verifyArgs(args, 2);
-                        Map<String, String> map = null;
-                        String username = args[0];
-                        String email = args[1];
-                        String plainPassword = args[2];
-                        if (args.length > 3) {
-                            Type typeOfMap = new TypeToken<Map<String, String>>() {
-                            }.getType();
-                            map = Launcher.gsonManager.gson.fromJson(args[2], typeOfMap);
-                        }
-                        AuthRequest.AuthPasswordInterface password;
-                        if (plainPassword.startsWith("{")) {
-                            password = Launcher.gsonManager.gson.fromJson(plainPassword, AuthRequest.AuthPasswordInterface.class);
-                        } else {
-                            password = new AuthPlainPassword(plainPassword);
-                        }
-                        User user = instance.registration(username, email, password, map);
+                        verifyArgs(args, 3);
+                        RegistrationArguments registration = parseRegistrationArguments(args);
+                        User user = instance.registration(registration.username(), registration.email(),
+                                registration.password(), registration.extraData());
                         logger.info("User '{}' registered", user.toString());
                     }
                 });
